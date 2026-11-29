@@ -98,6 +98,7 @@ public class PriceCache {
 
     /** The distillate used when only Gabagool is wanted, because it's the only one viable without AFKing. */
     public static final String GABAGOOL_DISTILLATE_ID = "CRUDE_GABAGOOL_DISTILLATE";
+    public static final int CRUDE_GABAGOOL_PER_VERY_CRUDE = 192;
 
     /**
      * Returns the full buy-order crafting cost of one Epic (medium) Inferno Minion Fuel:

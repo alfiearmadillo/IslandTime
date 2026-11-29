@@ -14,6 +14,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
 import org.example.islandtime.ConfigManager;
+import org.example.islandtime.PriceCache;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -102,9 +103,8 @@ public abstract class GabagoolPpgMixin {
             }
         }
 
-        // Calculate PPG: total / (sellingQty * 192), rounded up to nearest 0.1
-        // 192 gabagool per item, so total gabagool = sellingQty * 192
-        double ppgRaw = totalCoins / (sellingQty * 192.0);
+        // Calculate PPG: total / (sellingQty * crude gabagool per VCG), rounded up to nearest 0.1
+        double ppgRaw = totalCoins / (sellingQty * PriceCache.CRUDE_GABAGOOL_PER_VERY_CRUDE);
         double ppgRounded = Math.ceil(ppgRaw * 10.0) / 10.0;
 
         // Format the PPG value

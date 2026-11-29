@@ -253,16 +253,6 @@ public class IslandTimeConfig extends Config {
 
         @Expose
         @ConfigOption(
-                name = "Default Gabagool Price",
-                desc = "Sell price for one Crude Gabagool. Applied to the active and queued days (and any day " +
-                        "without a price) and marked 'temp auto price' until you set that day's price manually. " +
-                        "Ended days keep their own price."
-        )
-        @ConfigEditorText
-        public String todayGabagoolPriceString = "";
-
-        @Expose
-        @ConfigOption(
                 name = "Current Day's Gabagool Amount Override",
                 desc = "Override the Crude Gabagool counted for the active day. Blank uses the amount " +
                         "auto-tracked from '[Sacks]' messages. Accepts a total, or +/- to adjust it (e.g. +100000)."

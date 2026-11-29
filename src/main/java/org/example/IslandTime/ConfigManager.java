@@ -114,8 +114,6 @@ public class ConfigManager {
     public static void tick(Minecraft client) {
         if (client == null) return;
 
-        applyConfiguredFuelDefaults();
-
         Screen currentScreen = client.screen;
 
         // Detect if config screen just closed
@@ -216,7 +214,6 @@ public class ConfigManager {
             // Invalid number, keep existing value
         }
         String todayDate = FuelCycleTracker.getCurrentCycleDateKey();
-        applyConfiguredFuelDefaults();
         try {
             String amountText = config.fuelCycles.todayGabagoolAmountString.trim();
             FuelCycleTracker.DayRecord today = FuelCycleTracker.getDayRecord(todayDate);
@@ -334,21 +331,6 @@ public class ConfigManager {
         }
 
         saveToFile();
-    }
-
-    /** Applies defaults to active/queued fuel days even when the config screen is not opened. */
-    private static void applyConfiguredFuelDefaults() {
-        if (config == null) return;
-        String priceText = config.fuelCycles.todayGabagoolPriceString;
-        double price = Double.NaN;
-        if (priceText != null && !priceText.isBlank()) {
-            try {
-                price = Double.parseDouble(priceText.trim());
-            } catch (NumberFormatException ignored) {
-                // Invalid number, treat as no default
-            }
-        }
-        FuelCycleTracker.setDefaultGabagoolPrice(price);
     }
 
     /**

@@ -11,16 +11,16 @@ import org.example.islandtime.FuelSlotChange.Result;
  * <ol>
  *   <li>The client predicts the click: the placed fuel (no "Time Remaining" line) appears in the slot and
  *       the display item it replaced lands on the cursor.</li>
- *   <li>The server empties the cursor and re-sends the slot with a stack count of 3 but the old,
- *       unchanged time remaining. That count is the amount placed, not yet reflected in the time.</li>
+ *   <li>The server empties the cursor and re-sends the slot with an inflated stack count (3 for a single fuel
+ *       placed) but the old, unchanged time remaining. That count is not the amount placed.</li>
  *   <li>Up to a second later its once-a-second refresh sends the real slot: count 1, time remaining one
  *       day longer.</li>
  * </ol>
  * The refresh also re-issues the item with a fresh uuid every second even when nothing changed, and it is
- * never sent when the GUI is closed first. So a placement is counted in two steps: the first sign of it
- * (the server accepting the click, or the stack size showing what was placed) counts it straight away, which
- * is enough on its own; the refresh that follows, if it is seen while the GUI is still open, only confirms it,
- * and adds fuel if it shows more than was counted. It never counts the same fuel twice.
+ * never sent when the GUI is closed first. So a placement is counted in two steps: the moment the server accepts
+ * it, the amount the player placed is counted, which is enough on its own; the refresh that follows, if it is
+ * seen while the GUI is still open, only corrects the baseline and never adds fuel, as the readings around a
+ * placement can be stale and would count the same fuel twice.
  */
 final class FuelSlotWatcher {
 
@@ -55,8 +55,11 @@ final class FuelSlotWatcher {
     private final Tracer tracer;
     private Reading baseline;
 
-    // The amount the slot will show once the placement in flight is applied, or -1 when none is.
-    private int placementTarget = -1;
+    // The fuel units of the placement(s) in flight: what the player clicked into the slot and the server has not
+    // finished applying. 0 when none is. This is the amount placed, taken from the placed stack itself, and never
+    // from the slot's own readings, which during a placement can be stale or inflated (the stack count shown is not
+    // the amount placed).
+    private int placedUnits = 0;
 
     // Whether the server has taken the placement, shown by the cursor having been emptied. A refused
     // placement hands the fuel back to the cursor instead, so it never gets here.
@@ -66,7 +69,8 @@ final class FuelSlotWatcher {
     private int settlingTicks = 0;
 
     // While a placement has been counted but its refresh has not been seen: the ticks left to wait for it, and what
-    // the slot showed before the count. A reading at or below that is the old display arriving late.
+    // the slot showed before the count. A reading at or below that is the old display arriving late. Whatever the
+    // refresh shows then only corrects the baseline; the placement was already counted in full.
     private int holdTicks = 0;
     private int unitsBeforeCount = 0;
 
@@ -89,33 +93,27 @@ final class FuelSlotWatcher {
 
     private void notePlacement(Reading slot, Reading cursor) {
         // The same unanswered click is seen on every tick it stays in flight.
-        if (placementTarget >= 0 && !placementAccepted) return;
+        if (placedUnits > 0 && !placementAccepted) return;
 
-        // A click made while the previous one is accepted but not yet shown stacks onto it; the display item
-        // on the cursor is still the stale one from before the first. The same goes for one made while a counted
-        // placement waits for its refresh, whose total the baseline already holds.
-        int before = placementTarget >= 0 ? placementTarget
-                : holdTicks > 0 ? Math.max(cursor.units(), baseline.units())
-                : cursor.units();
-        int target = before + slot.units();
-        placementTarget = target;
+        // A click made while the previous one is accepted but not yet counted adds to it.
+        placedUnits += slot.units();
         placementAccepted = false;
         if (tracer.enabled()) {
             tracer.event("placement in flight: slot=" + slot + " cursor=" + cursor
-                    + " -> the slot should end at " + target + " (baseline " + baseline + ")");
+                    + " -> " + placedUnits + " unit(s) placed (baseline " + baseline + ")");
         }
     }
 
     private void dropPlacement(String why) {
-        if (placementTarget < 0) return;
+        if (placedUnits <= 0) return;
         if (tracer.enabled()) tracer.event("placement no longer in flight: " + why);
-        placementTarget = -1;
+        placedUnits = 0;
         placementAccepted = false;
     }
 
     /** Follows what the cursor does to a placement that is not (or is no longer) shown as a prediction. */
     private void followPlacement(Reading slot, Reading cursor, boolean cursorHeld) {
-        if (placementTarget < 0) return;
+        if (placedUnits <= 0) return;
         if (!cursorHeld) {
             placementAccepted = true;
         } else if (!placementAccepted) {
@@ -145,7 +143,7 @@ final class FuelSlotWatcher {
         }
         followPlacement(slot, cursor, cursorHeld);
 
-        Outcome counted = countFirstStep(slot, cursorHeld, unitsExpired);
+        Outcome counted = countFirstStep(slot, cursorHeld);
         if (counted != null) return counted;
 
         if (slot.sameAs(baseline)) {
@@ -196,53 +194,42 @@ final class FuelSlotWatcher {
         }
         settling = null;
         settlingTicks = 0;
-        holdTicks = 0;
         if (tracer.enabled()) tracer.transition("settled slot=" + slot + " baseline=" + baseline);
 
-        return confirm(slot, unitsExpired);
+        Result change = FuelSlotChange.evaluate(baseline, slot, unitsExpired);
+        if (holdTicks > 0 && change.sameFuelType()) {
+            // This is the refresh after a placement that was already counted in full: it corrects the baseline
+            // but adds nothing, or the same fuel would be counted twice.
+            if (tracer.enabled()) {
+                tracer.event("refresh after a counted placement: slot=" + slot + " replaces baseline " + baseline
+                        + " without counting (" + change.newFuelUnits() + " would have been added)");
+            }
+            change = new Result(0, true, change.fuelRemoved());
+        }
+        holdTicks = 0;
+        return confirm(slot, change);
     }
 
     /**
-     * Counts a placement at the first sign of it, without waiting for the refresh: the server having accepted
-     * the click that was in flight, or the slot's stack size showing the amount placed while its time remaining
-     * has not caught up. The count becomes the baseline, so the refresh that follows matches it and only adds
-     * fuel if it shows more.
+     * Counts a placement as soon as the server has accepted it, without waiting for the refresh that follows
+     * about a second later (which never comes if the GUI is closed first). It counts exactly the amount placed.
+     * The refresh then only corrects the baseline (see {@link #holdTicks}), so a placement is never counted twice.
      */
-    private Outcome countFirstStep(Reading slot, boolean cursorHeld, int unitsExpired) {
-        if (cursorHeld || baseline.empty() || !(slot.empty() || slot.name().equals(baseline.name()))) return null;
+    private Outcome countFirstStep(Reading slot, boolean cursorHeld) {
+        if (cursorHeld || placedUnits <= 0 || !placementAccepted) return null;
+        if (baseline.empty() || slot.empty() || !slot.name().equals(baseline.name())) return null;
 
-        int reached;
-        String why;
-        if (placementTarget >= 0 && placementAccepted) {
-            reached = placementTarget;
-            why = "the server accepted the placement";
-        } else if (slot.timed() && slot.stack() > 1 && baseline.stack() <= 1) {
-            reached = slot.units() + slot.stack();
-            why = "the stack size shows " + slot.stack() + " placed";
-        } else {
-            return null;
-        }
-
-        if (reached <= baseline.units()) {
-            dropPlacement("it adds nothing to the baseline " + baseline);
-            return null;
-        }
-        Reading counted = new Reading(false, baseline.name(), reached, true, 1);
-        Result change = FuelSlotChange.evaluate(baseline, counted, unitsExpired);
-        if (change.newFuelUnits() <= 0) {
-            dropPlacement("it adds nothing to the baseline " + baseline);
-            return null;
-        }
-
+        int placed = placedUnits;
+        Reading counted = new Reading(false, baseline.name(), baseline.units() + placed, true, 1);
         unitsBeforeCount = baseline.units();
         holdTicks = CONFIRM_HOLD_TICKS;
         settling = null;
         settlingTicks = 0;
         if (tracer.enabled()) {
-            tracer.event("counting " + change.newFuelUnits() + " unit(s) at once, " + why + ": slot=" + slot
-                    + " baseline " + baseline + " -> " + counted + "; the refresh will confirm it");
+            tracer.event("counting " + placed + " unit(s) at once, the server accepted the placement: slot=" + slot
+                    + " baseline " + baseline + " -> " + counted + "; the refresh will only correct the baseline");
         }
-        return confirm(counted, change);
+        return confirm(counted, new Result(placed, true, false));
     }
 
     /**
@@ -258,11 +245,22 @@ final class FuelSlotWatcher {
             followPlacement(slot, cursor, cursorHeld);
         }
 
-        // The slot never shows more than the amount the placement was heading for, so a reading below it
-        // is the stale pre-placement display (or the client's guess) and the placement counts in full.
+        // A placement was already counted and nothing new was placed since: the slot can only correct the baseline.
+        if (holdTicks > 0 && placedUnits <= 0) {
+            boolean refreshed = !slot.empty() && slot.timed() && slot.stack() <= 1
+                    && slot.name().equals(baseline.name()) && slot.units() > unitsBeforeCount;
+            if (!refreshed) return null;
+            holdTicks = 0;
+            if (tracer.enabled()) tracer.event("flush: refresh " + slot + " replaces baseline " + baseline + " without counting");
+            return confirm(slot, new Result(0, true, false));
+        }
+
+        // The slot may not show the placement yet (a stale display, or the client's guess), so a placement in
+        // flight counts as the amount placed on top of the baseline.
         Reading effective = slot;
-        if (placementTarget >= 0 && !slot.empty() && slot.units() < placementTarget) {
-            effective = new Reading(false, slot.name(), placementTarget, slot.timed(), 1);
+        if (placedUnits > 0 && !baseline.empty() && !slot.empty() && slot.name().equals(baseline.name())
+                && slot.units() < baseline.units() + placedUnits) {
+            effective = new Reading(false, slot.name(), baseline.units() + placedUnits, true, 1);
             if (tracer.enabled()) {
                 tracer.event("flush: slot=" + slot + " is behind the placement in flight; using " + effective);
             }
@@ -287,14 +285,10 @@ final class FuelSlotWatcher {
         return confirm(effective, change);
     }
 
-    private Outcome confirm(Reading reading, int unitsExpired) {
-        return confirm(reading, FuelSlotChange.evaluate(baseline, reading, unitsExpired));
-    }
-
     private Outcome confirm(Reading reading, Result change) {
         Reading previous = baseline;
         baseline = reading;
-        placementTarget = -1;
+        placedUnits = 0;
         placementAccepted = false;
         return new Outcome(change, previous, reading);
     }
