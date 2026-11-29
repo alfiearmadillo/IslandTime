@@ -1,5 +1,6 @@
 package org.example.islandtime;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.notenoughupdates.moulconfig.Config;
 import io.github.notenoughupdates.moulconfig.annotations.*;
 import com.google.gson.annotations.Expose;
@@ -14,6 +15,10 @@ public class IslandTimeConfig extends Config {
     public StructuredText getTitle() {
         return StructuredText.of("§3IslandTime Config");
     }
+
+    /** How the saved keybinds are numbered, see {@link KeyCodeMigration}. Not a setting, so it isn't in the GUI. */
+    @Expose
+    public int keyCodeScheme = KeyCodeMigration.SDL;
 
     @Expose
     @Category(name = "Island Time", desc = "Track time spent on your private island")
@@ -114,7 +119,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new AccountsScreen(null)));
+                client.execute(() -> client.gui.setScreen(new AccountsScreen(null)));
             }
         };
 
@@ -124,7 +129,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new SkinScreen(null)));
+                client.execute(() -> client.gui.setScreen(new SkinScreen(null)));
             }
         };
 
@@ -186,7 +191,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new FuelDayScreen()));
+                client.execute(() -> client.gui.setScreen(new FuelDayScreen()));
             }
         };
 
@@ -201,7 +206,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new FuelMinionsScreen(null)));
+                client.execute(() -> client.gui.setScreen(new FuelMinionsScreen(null)));
             }
         };
 
@@ -227,7 +232,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new FuelDataSetsScreen()));
+                client.execute(() -> client.gui.setScreen(new FuelDataSetsScreen()));
             }
         };
 
@@ -630,8 +635,8 @@ public class IslandTimeConfig extends Config {
             name = "Copy Skin Keybind",
             desc = "Keybind for copying skin from hovered item. Requires Copy Skin from Hovered Item to be enabled"
         )
-        @ConfigEditorKeybind(defaultKey = 86) // GLFW_KEY_V
-        public int copySkinKeybind = 86;
+        @ConfigEditorKeybind(defaultKey = InputConstants.KEY_V)
+        public int copySkinKeybind = InputConstants.KEY_V;
 
         // ── Other ────────────────────────────────────────────────────────────
 
@@ -876,7 +881,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new HuntrapEditorScreen()));
+                client.execute(() -> client.gui.setScreen(new HuntrapEditorScreen()));
             }
         };
 
@@ -1114,7 +1119,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new BlockHighlightScreen()));
+                client.execute(() -> client.gui.setScreen(new BlockHighlightScreen()));
             }
         };
 
@@ -1166,7 +1171,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new GreenhouseBlueprintScreen()));
+                client.execute(() -> client.gui.setScreen(new GreenhouseBlueprintScreen()));
             }
         };
 
@@ -1290,7 +1295,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new CritterSafariHudScreen()));
+                client.execute(() -> client.gui.setScreen(new CritterSafariHudScreen()));
             }
         };
 
@@ -1439,7 +1444,7 @@ public class IslandTimeConfig extends Config {
             @Override
             public void run() {
                 net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-                client.execute(() -> client.setScreen(new PlayerListScreen()));
+                client.execute(() -> client.gui.setScreen(new PlayerListScreen()));
             }
         };
 
@@ -1459,7 +1464,7 @@ public class IslandTimeConfig extends Config {
                 desc = "Key used to copy the hovered chat mirror line in the player list. " +
                         "Requires Copy Chat Message Keybind to be enabled"
         )
-        @ConfigEditorKeybind(defaultKey = 67) // GLFW_KEY_C
-        public int copyChatKeybind = 67;
+        @ConfigEditorKeybind(defaultKey = InputConstants.KEY_C)
+        public int copyChatKeybind = InputConstants.KEY_C;
     }
 }

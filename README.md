@@ -37,7 +37,7 @@ A Minecraft Fabric mod for Hypixel SkyBlock that tracks island time, minion fuel
 
 ## Installation
 
-1. Requires **Minecraft 26.1** with **Fabric Loader** and **Fabric API**
+1. Requires **Minecraft 26.3** with **Fabric Loader** and **Fabric API**
 2. Download the latest release from the [Releases](../../releases) page
 3. Place the JAR in your `.minecraft/mods` folder
 

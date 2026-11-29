@@ -1,5 +1,6 @@
 package org.example.islandtime;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -11,7 +12,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.ChatFormatting;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -731,7 +731,7 @@ public class PlayerListScreen extends Screen {
         // component structure (plain text + hover text, own and every sibling's) to the
         // clipboard, so chat-parsing bugs (e.g. "[Sacks]" messages) can be reported with exact
         // data instead of guesswork. The same copy is available through a configurable keybind.
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && (event.modifiers() & InputConstants.MOD_SHIFT) != 0) {
             if (copyChatMessageUnderMouse()) return true;
         }
 
@@ -870,16 +870,15 @@ public class PlayerListScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (addDialogOpen || editDialogOpen || colorPickerOpen) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == InputConstants.KEY_ESCAPE) {
                 closeDialog();
                 return true;
             }
             if (colorPickerOpen) return true; // swallow other keys
             // Intercept Ctrl+V paste for note fields to preserve newlines
-            long window = Minecraft.getInstance().getWindow().handle();
-            boolean ctrlHeld = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_CONTROL) == GLFW.GLFW_PRESS
-                    || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_CONTROL) == GLFW.GLFW_PRESS;
-            if (event.key() == GLFW.GLFW_KEY_V && ctrlHeld) {
+            boolean ctrlHeld = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
+                    || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
+            if (event.key() == InputConstants.KEY_V && ctrlHeld) {
                 EditBox activeNote = addDialogOpen ? noteField : editNoteField;
                 if (activeNote != null && activeNote.isFocused()) {
                     String clipboard = Minecraft.getInstance().keyboardHandler.getClipboard();
@@ -893,7 +892,7 @@ public class PlayerListScreen extends Screen {
             }
             return super.keyPressed(event);
         }
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (event.key() == InputConstants.KEY_ESCAPE) {
             this.onClose();
             return true;
         }
@@ -908,7 +907,7 @@ public class PlayerListScreen extends Screen {
                 && copyChatMessageUnderMouse()) {
             return true;
         }
-        if (event.key() == GLFW.GLFW_KEY_E) {
+        if (event.key() == InputConstants.KEY_E) {
             this.onClose();
             return true;
         }

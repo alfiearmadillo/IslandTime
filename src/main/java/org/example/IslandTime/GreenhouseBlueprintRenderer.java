@@ -19,7 +19,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -82,6 +84,13 @@ public class GreenhouseBlueprintRenderer {
 
     /** How far (in blocks) a ghost block is inflated so it doesn't flicker against a real block in its place. */
     private static final float GHOST_GROW = 0.004f;
+
+    // The game draws what is submitted one order after the other (vanilla's own submits are order 0), so each
+    // of these is drawn over the one before it
+    private static final int BOXES_ORDER = 1;
+    private static final int GHOST_BLOCKS_ORDER = 2;
+    private static final int OUTLINES_ORDER = 3;
+    private static final int REACH_ORDER = 4;
 
     // The frame drawn around the greenhouse area while copying
     private static final float FRAME_WIDTH = 0.1f;
@@ -198,8 +207,8 @@ public class GreenhouseBlueprintRenderer {
 
     public static void register() {
         LevelRenderEvents.COLLECT_SUBMITS.register(GreenhouseBlueprintRenderer::collectSubmits);
-        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(GreenhouseBlueprintRenderer::render);
-        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(GreenhouseBlueprintRenderer::renderReachHighlight);
+        LevelRenderEvents.COLLECT_SUBMITS.register(GreenhouseBlueprintRenderer::render);
+        LevelRenderEvents.COLLECT_SUBMITS.register(GreenhouseBlueprintRenderer::renderReachHighlight);
         HudElementRegistry.attachElementBefore(
                 VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath("islandtime", "greenhouse_blueprint"),
@@ -624,46 +633,47 @@ public class GreenhouseBlueprintRenderer {
 
         boolean hideCompleted = config.greenhouseBlueprint.hideCompleted;
         float opacity = Math.max(0.05f, Math.min(1.0f, config.greenhouseBlueprint.opacity / 100.0f));
-        boolean models = !snap.copy() && config.greenhouseBlueprint.ghostBlocks && !modelRenderingFailed;
+        boolean models = !snap.copy() && config.greenhouseBlueprint.ghostBlocks && !modelRenderingFailed
+                && !GreenhouseGhostBlocks.hasFailed();
         boolean standGhosts = standGhostsOn(config, snap);
 
         PoseStack poseStack = context.poseStack();
-        MultiBufferSource.BufferSource bufferSource = context.bufferSource();
+        SubmitNodeCollector collector = context.submitNodeCollector();
         Vec3 cameraPos = context.levelState().cameraRenderState.pos;
 
-        // Boxes first: they stand in for whatever can't be drawn as a block model
+        // Each stage gets an order of its own, which the game draws one after the other, so that the later
+        // ones come over the earlier ones: the boxes (which stand in for whatever can't be drawn as a block
+        // model), then the ghost blocks, then the outlines, so a ghost can't tint them
+        RenderType boxType = config.greenhouseBlueprint.throughWalls
+                ? BlockHighlightRenderer.NO_DEPTH_FILLED_BOX
+                : RenderTypes.debugFilledBox();
+
         poseStack.pushPose();
         poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
-        Matrix4fc pose = poseStack.last().pose();
-        VertexConsumer buffer = bufferSource.getBuffer(config.greenhouseBlueprint.throughWalls
-                ? BlockHighlightRenderer.NO_DEPTH_FILLED_BOX
-                : RenderTypes.debugFilledBox());
-
-        for (Cell cell : snap.cells()) {
-            boolean done = cell.status() == GreenhouseEvaluator.Status.DONE;
-            if (cell.hidden() || done && hideCompleted) continue;
-            renderCellBoxes(pose, buffer, snap, cell, done ? opacity * 0.5f : opacity,
-                    models && ghostModelOf(cell.placement()) != null, standGhosts);
-        }
-        if (!models && config.greenhouseBlueprint.showFloor) renderFloorBoxes(pose, buffer, snap, opacity);
-        if (snap.copy()) renderCopyFrame(pose, buffer, snap);
-
+        collector.order(BOXES_ORDER).submitCustomGeometry(poseStack, boxType, (last, buffer) -> {
+            Matrix4fc pose = last.pose();
+            for (Cell cell : snap.cells()) {
+                boolean done = cell.status() == GreenhouseEvaluator.Status.DONE;
+                if (cell.hidden() || done && hideCompleted) continue;
+                renderCellBoxes(pose, buffer, snap, cell, done ? opacity * 0.5f : opacity,
+                        models && ghostModelOf(cell.placement()) != null, standGhosts);
+            }
+            if (!models && config.greenhouseBlueprint.showFloor) renderFloorBoxes(pose, buffer, snap, opacity);
+            if (snap.copy()) renderCopyFrame(pose, buffer, snap);
+        });
         poseStack.popPose();
-        bufferSource.endBatch();
 
         if (models) {
             try {
-                renderGhostBlocks(poseStack, bufferSource, client.level, snap, config, opacity, cameraPos);
-                bufferSource.endBatch();
+                renderGhostBlocks(poseStack, collector.order(GHOST_BLOCKS_ORDER), client.level, snap, config, opacity, cameraPos);
             } catch (RuntimeException e) {
                 modelRenderingFailed = true;
                 System.err.println("[IslandTime] Drawing greenhouse ghost blocks failed, using boxes instead: " + e);
             }
         }
 
-        // The outlines come last of the ghosts, in a batch of their own, so a ghost can't tint them
         if (!snap.copy() && config.greenhouseBlueprint.incorrectOutline) {
-            renderOutlines(poseStack, bufferSource, snap, config, cameraPos);
+            renderOutlines(poseStack, collector.order(OUTLINES_ORDER), boxType, snap, config, cameraPos);
         }
 
         if (config.greenhouseBlueprint.showLabels) {
@@ -680,7 +690,7 @@ public class GreenhouseBlueprintRenderer {
      * Draws the ghost blocks: crops that still have to be planted, and soil that is missing or wrong.
      * Anything that is already right is skipped, since a copy of a block drawn over itself is pointless.
      */
-    private static void renderGhostBlocks(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource,
+    private static void renderGhostBlocks(PoseStack poseStack, OrderedSubmitNodeCollector collector,
                                           ClientLevel level, Snapshot snap, IslandTimeConfig config,
                                           float opacity, Vec3 cameraPos) {
         for (Cell cell : snap.cells()) {
@@ -688,7 +698,7 @@ public class GreenhouseBlueprintRenderer {
             if (cell.hidden() || cell.status() == GreenhouseEvaluator.Status.DONE || cell.blockOk()) continue;
             BlockState state = ghostModelOf(p);
             if (state == null) continue;
-            GreenhouseGhostBlocks.render(poseStack, bufferSource, level, state,
+            GreenhouseGhostBlocks.render(poseStack, collector, level, state,
                     new BlockPos(snap.areaX() + p.x, GreenhouseGeometry.CROP_Y, snap.areaZ() + p.z),
                     cameraPos.x, cameraPos.y, cameraPos.z, opacity, GHOST_GROW);
         }
@@ -698,7 +708,7 @@ public class GreenhouseBlueprintRenderer {
             if (cell.status() == GreenhouseEvaluator.Status.DONE) continue;
             BlockState state = GreenhouseGhostBlocks.parseState(cell.block());
             if (state == null) continue;
-            GreenhouseGhostBlocks.render(poseStack, bufferSource, level, state,
+            GreenhouseGhostBlocks.render(poseStack, collector, level, state,
                     new BlockPos(snap.areaX() + cell.x(), GreenhouseGeometry.SOIL_Y, snap.areaZ() + cell.z()),
                     cameraPos.x, cameraPos.y, cameraPos.z, opacity, GHOST_GROW);
         }
@@ -769,7 +779,7 @@ public class GreenhouseBlueprintRenderer {
      * that the layout wants and that isn't there (or is something else), and anything in the way that
      * the layout doesn't have, such as a real armor stand where there should be none.
      */
-    private static void renderOutlines(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource,
+    private static void renderOutlines(PoseStack poseStack, OrderedSubmitNodeCollector collector, RenderType type,
                                        Snapshot snap, IslandTimeConfig config, Vec3 cameraPos) {
         float beam = Math.max(1, Math.min(25, config.greenhouseBlueprint.outlineThickness)) / 100.0f;
         float alpha = Math.max(10, Math.min(100, config.greenhouseBlueprint.outlineOpacity)) / 100.0f;
@@ -777,38 +787,34 @@ public class GreenhouseBlueprintRenderer {
 
         poseStack.pushPose();
         poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
-        Matrix4fc pose = poseStack.last().pose();
-        VertexConsumer buffer = bufferSource.getBuffer(config.greenhouseBlueprint.throughWalls
-                ? BlockHighlightRenderer.NO_DEPTH_FILLED_BOX
-                : RenderTypes.debugFilledBox());
-
-        for (Cell cell : snap.cells()) {
-            if (cell.hidden() || cell.status() == GreenhouseEvaluator.Status.DONE) continue;
-            GreenhouseBlueprint.Placement p = cell.placement();
-            if (p.size == 1 && !p.block.isEmpty() && !cell.blockOk()) {
-                outlineCell(pose, buffer, style, snap, p.x, p.z, GreenhouseGeometry.CROP_Y, cameraPos);
+        collector.submitCustomGeometry(poseStack, type, (last, buffer) -> {
+            Matrix4fc pose = last.pose();
+            for (Cell cell : snap.cells()) {
+                if (cell.hidden() || cell.status() == GreenhouseEvaluator.Status.DONE) continue;
+                GreenhouseBlueprint.Placement p = cell.placement();
+                if (p.size == 1 && !p.block.isEmpty() && !cell.blockOk()) {
+                    outlineCell(pose, buffer, style, snap, p.x, p.z, GreenhouseGeometry.CROP_Y, cameraPos);
+                }
+                for (int i = 0; i < p.stands.size(); i++) {
+                    if (i < cell.standOk().length && cell.standOk()[i]) continue;
+                    outlineStand(pose, buffer, style, snap, p.stands.get(i), cameraPos);
+                }
+                for (GreenhouseBlueprint.Stand stand : cell.unwanted()) {
+                    outlineStand(pose, buffer, style, snap, stand, cameraPos);
+                }
             }
-            for (int i = 0; i < p.stands.size(); i++) {
-                if (i < cell.standOk().length && cell.standOk()[i]) continue;
-                outlineStand(pose, buffer, style, snap, p.stands.get(i), cameraPos);
+            if (config.greenhouseBlueprint.showFloor) {
+                for (FloorCell cell : snap.floor()) {
+                    if (cell.status() == GreenhouseEvaluator.Status.DONE) continue;
+                    outlineCell(pose, buffer, style, snap, cell.x(), cell.z(), GreenhouseGeometry.SOIL_Y, cameraPos);
+                }
             }
-            for (GreenhouseBlueprint.Stand stand : cell.unwanted()) {
-                outlineStand(pose, buffer, style, snap, stand, cameraPos);
+            for (GreenhouseEvaluator.Extra extra : snap.extraSpots()) {
+                if (extra.stand() == null) outlineCell(pose, buffer, style, snap, extra.x(), extra.z(), GreenhouseGeometry.CROP_Y, cameraPos);
+                else outlineStand(pose, buffer, style, snap, extra.stand(), cameraPos);
             }
-        }
-        if (config.greenhouseBlueprint.showFloor) {
-            for (FloorCell cell : snap.floor()) {
-                if (cell.status() == GreenhouseEvaluator.Status.DONE) continue;
-                outlineCell(pose, buffer, style, snap, cell.x(), cell.z(), GreenhouseGeometry.SOIL_Y, cameraPos);
-            }
-        }
-        for (GreenhouseEvaluator.Extra extra : snap.extraSpots()) {
-            if (extra.stand() == null) outlineCell(pose, buffer, style, snap, extra.x(), extra.z(), GreenhouseGeometry.CROP_Y, cameraPos);
-            else outlineStand(pose, buffer, style, snap, extra.stand(), cameraPos);
-        }
-
+        });
         poseStack.popPose();
-        bufferSource.endBatch();
     }
 
     /** Outlines the block space at a cell of the area, {@code y} being the block's lowest y. */
@@ -900,19 +906,17 @@ public class GreenhouseBlueprintRenderer {
                 stand.getYRot() + stand.getHeadPose().y(), REACH_GROW);
 
         PoseStack poseStack = context.poseStack();
-        MultiBufferSource.BufferSource bufferSource = context.bufferSource();
         Vec3 cameraPos = context.levelState().cameraRenderState.pos;
 
         poseStack.pushPose();
         poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
-        Matrix4fc pose = poseStack.last().pose();
-        VertexConsumer buffer = bufferSource.getBuffer(BlockHighlightRenderer.NO_DEPTH_FILLED_BOX);
         OutlineStyle style = new OutlineStyle(REACH_BEAM, 0.0f, REACH_ALPHA);
-        outlineBox(pose, buffer, style, COLOR_REACH,
-                (float) head[0], (float) head[1], (float) head[2],
-                (float) head[3], (float) head[4], (float) head[5]);
+        context.submitNodeCollector().order(REACH_ORDER).submitCustomGeometry(poseStack,
+                BlockHighlightRenderer.NO_DEPTH_FILLED_BOX, (last, buffer) ->
+                        outlineBox(last.pose(), buffer, style, COLOR_REACH,
+                                (float) head[0], (float) head[1], (float) head[2],
+                                (float) head[3], (float) head[4], (float) head[5]));
         poseStack.popPose();
-        bufferSource.endBatch();
     }
 
     /**
@@ -1022,12 +1026,11 @@ public class GreenhouseBlueprintRenderer {
                                      IslandTimeConfig config, boolean hideCompleted, Vec3 cameraPos) {
         Font font = client.font;
         PoseStack poseStack = context.poseStack();
-        MultiBufferSource.BufferSource bufferSource = context.bufferSource();
+        SubmitNodeCollector collector = context.submitNodeCollector();
         Vec3 playerPos = client.player.position();
         double range = Math.max(1, config.greenhouseBlueprint.labelRange);
         double rangeSq = range * range;
 
-        boolean any = false;
         for (Cell cell : snap.cells()) {
             GreenhouseBlueprint.Placement p = cell.placement();
             boolean done = cell.status() == GreenhouseEvaluator.Status.DONE;
@@ -1052,18 +1055,14 @@ public class GreenhouseBlueprintRenderer {
 
             poseStack.pushPose();
             poseStack.translate(cx - cameraPos.x, top + LABEL_OFFSET - cameraPos.y, cz - cameraPos.z);
-            poseStack.mulPose(context.levelState().cameraRenderState.orientation);
+            poseStack.rotate(context.levelState().cameraRenderState.orientation);
             poseStack.scale(LABEL_SCALE, -LABEL_SCALE, LABEL_SCALE);
 
-            font.drawInBatch(label, -halfWidth, 0.0f, color, false,
-                    poseStack.last().pose(), bufferSource, Font.DisplayMode.SEE_THROUGH,
-                    LABEL_BACKGROUND, FULL_BRIGHT);
+            collector.submitText(poseStack, -halfWidth, 0.0f, label.getVisualOrderText(), false,
+                    Font.DisplayMode.SEE_THROUGH, FULL_BRIGHT, color, LABEL_BACKGROUND, 0);
 
             poseStack.popPose();
-            any = true;
         }
-
-        if (any) bufferSource.endBatch();
     }
 
     /** How far above the soil a placement's label floats: above its ghost box, or its tallest armor stand. */
@@ -1090,7 +1089,7 @@ public class GreenhouseBlueprintRenderer {
         if (!copying && !(config.greenhouseBlueprint.enabled && config.greenhouseBlueprint.showLegend)) return;
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) return;
-        if (client.options != null && client.options.hideGui) return;
+        if (client.gui.hud.isHidden()) return;
         // Nothing left to guide you through once the greenhouse is exactly as the layout says
         if (!copying && snap.perfect() && config.greenhouseBlueprint.hideLegendWhenComplete) return;
 

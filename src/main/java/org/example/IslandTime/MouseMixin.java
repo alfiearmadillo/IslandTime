@@ -1,10 +1,10 @@
 package org.example.islandtime.mixin;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.input.MouseButtonInfo;
 import org.example.islandtime.BackpackHoverHandler;
 import org.example.islandtime.FavouriteGuiViewer;
-import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,7 +22,7 @@ public class MouseMixin {
     @Inject(method = "onButton", at = @At("HEAD"), cancellable = true)
     private void islandtime$blockWhileFrozen(long window, MouseButtonInfo rawButtonInfo, int action,
                                              CallbackInfo ci) {
-        if (action == GLFW.GLFW_PRESS && islandtime$shouldBlockMouse()) {
+        if (action == InputConstants.PRESS && islandtime$shouldBlockMouse()) {
             ci.cancel();
         }
     }

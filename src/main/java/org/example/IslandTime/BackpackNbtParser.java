@@ -335,8 +335,10 @@ public class BackpackNbtParser {
             String text = seg.substring(1);
             ChatFormatting fmt = ChatFormatting.getByCode(code);
             if (fmt != null) {
+                // BLACK..WHITE are the colours, the rest are formatting codes
+                boolean isColor = fmt.ordinal() <= ChatFormatting.WHITE.ordinal();
                 if (fmt == ChatFormatting.RESET)       style = Style.EMPTY.withItalic(false);
-                else if (fmt.isColor())            style = Style.EMPTY.withItalic(false).withColor(fmt);
+                else if (isColor)                  style = Style.EMPTY.withItalic(false).withColor(fmt);
                 else                               style = style.applyFormat(fmt);
             }
             if (!text.isEmpty()) root.append(Component.literal(text).setStyle(style));

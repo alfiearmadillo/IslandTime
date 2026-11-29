@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Rotations;
@@ -22,7 +23,7 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.ItemStack;
@@ -39,6 +40,9 @@ import net.minecraft.world.phys.Vec3;
 final class GreenhouseStandItems {
 
     private static final int DECODE_CACHE_SIZE = 256;
+
+    /** Ids for the stands made here, which never get one from the server: negative, so no real entity has the same. */
+    private static final AtomicInteger GHOST_IDS = new AtomicInteger();
 
     /** Items already turned back from text, since the same few heads are on most of a greenhouse's stands. */
     private static final Map<String, ItemStack> DECODED = new LinkedHashMap<>(64, 0.75f, true) {
@@ -257,7 +261,9 @@ final class GreenhouseStandItems {
      * @return the stand, or null if nothing it wears could be read back
      */
     static ArmorStand createGhost(ClientLevel level, GreenhouseBlueprint.Stand wanted, double x, double y, double z) {
-        ArmorStand ghost = new ArmorStand(EntityType.ARMOR_STAND, level);
+        ArmorStand ghost = new ArmorStand(EntityTypes.ARMOR_STAND, level);
+        // A client level leaves it to the server to number entities, and rendering one that has no number fails
+        ghost.setId(GHOST_IDS.decrementAndGet());
         ghost.setSilent(true);
         ghost.getEntityData().set(ArmorStand.DATA_CLIENT_FLAGS, (byte) wanted.flags);
         ghost.setInvisible(wanted.invisible);

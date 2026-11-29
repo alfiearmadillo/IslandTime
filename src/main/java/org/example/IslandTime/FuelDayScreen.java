@@ -1,5 +1,6 @@
 package org.example.islandtime;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -9,7 +10,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -226,7 +226,7 @@ public class FuelDayScreen extends Screen {
             int x = width / 2 - row2Width / 2;
             dataSetsRect = new Rect(x, HEADER_ROW_2_Y, DATA_SETS_BUTTON_WIDTH, 20);
             addRenderableWidget(Button.builder(Component.literal("Data Sets"),
-                            btn -> Minecraft.getInstance().setScreen(new FuelDataSetsScreen(this)))
+                            btn -> Minecraft.getInstance().gui.setScreen(new FuelDataSetsScreen(this)))
                     .bounds(dataSetsRect.x(), dataSetsRect.y(), dataSetsRect.w(), dataSetsRect.h())
                     .build());
             x += DATA_SETS_BUTTON_WIDTH + TOP_BUTTON_GAP;
@@ -235,7 +235,7 @@ public class FuelDayScreen extends Screen {
             if (builtForActive) {
                 minionsRect = new Rect(x, HEADER_ROW_2_Y, MINIONS_BUTTON_WIDTH, 20);
                 addRenderableWidget(Button.builder(Component.literal("Minions"),
-                                btn -> Minecraft.getInstance().setScreen(new FuelMinionsScreen(this)))
+                                btn -> Minecraft.getInstance().gui.setScreen(new FuelMinionsScreen(this)))
                         .bounds(minionsRect.x(), minionsRect.y(), minionsRect.w(), minionsRect.h())
                         .build());
                 x += MINIONS_BUTTON_WIDTH + TOP_BUTTON_GAP;
@@ -1106,19 +1106,19 @@ public class FuelDayScreen extends Screen {
 
     @Override
     public void onClose() {
-        Minecraft.getInstance().setScreen(parent);
+        Minecraft.getInstance().gui.setScreen(parent);
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (editDialogOpen) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == InputConstants.KEY_ESCAPE) {
                 closeDialog();
                 return true;
             }
             return super.keyPressed(event);
         }
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE || event.key() == GLFW.GLFW_KEY_E) {
+        if (event.key() == InputConstants.KEY_ESCAPE || event.key() == InputConstants.KEY_E) {
             this.onClose();
             return true;
         }

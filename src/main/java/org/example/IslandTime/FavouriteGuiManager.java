@@ -103,7 +103,7 @@ public class FavouriteGuiManager {
     public static void tickScreenSnapshot(Minecraft client) {
         if (!trackingEnabled) return;
         if (client.player == null) return;
-        if (!(client.screen instanceof AbstractContainerScreen containerScreen)) return;
+        if (!(client.gui.screen() instanceof AbstractContainerScreen containerScreen)) return;
         if (!(client.player.containerMenu instanceof ChestMenu containerHandler)) return;
 
         String title = containerScreen.getTitle().getString();
@@ -147,7 +147,7 @@ public class FavouriteGuiManager {
         int containerSize;
         List<SavedItem> items;
 
-        if (client.screen instanceof AbstractContainerScreen containerScreen
+        if (client.gui.screen() instanceof AbstractContainerScreen containerScreen
                 && client.player != null
                 && client.player.containerMenu instanceof ChestMenu containerHandler) {
             // Container is currently open — read it directly

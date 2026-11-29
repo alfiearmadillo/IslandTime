@@ -1,5 +1,6 @@
 package org.example.islandtime;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -15,7 +16,6 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -202,7 +202,7 @@ public final class GuiDebugLog {
         try {
             AbstractContainerScreen<?> screen = null;
             AbstractContainerMenu menu = null;
-            if (client.player != null && client.screen instanceof AbstractContainerScreen<?> containerScreen) {
+            if (client.player != null && client.gui.screen() instanceof AbstractContainerScreen<?> containerScreen) {
                 screen = containerScreen;
                 menu = client.player.containerMenu;
             }
@@ -465,8 +465,9 @@ public final class GuiDebugLog {
     private static String clientState(Minecraft client) {
         if (client.player == null) return "player=none";
         AbstractContainerMenu menu = client.player.containerMenu;
+        Object screen = client.gui.screen();
         StringBuilder text = new StringBuilder("screen=")
-                .append(client.screen == null ? "none" : typeName(client.screen))
+                .append(screen == null ? "none" : typeName(screen))
                 .append(" menu=").append(typeName(menu)).append('#').append(menu.containerId)
                 .append(" stateId=").append(menu.getStateId());
         if (menu instanceof ChestMenu && menu.slots.size() > WATCHED_SLOT) {
@@ -487,31 +488,32 @@ public final class GuiDebugLog {
 
     private static String buttonName(int button) {
         return switch (button) {
-            case GLFW.GLFW_MOUSE_BUTTON_LEFT -> "left";
-            case GLFW.GLFW_MOUSE_BUTTON_RIGHT -> "right";
-            case GLFW.GLFW_MOUSE_BUTTON_MIDDLE -> "middle";
+            case InputConstants.MOUSE_BUTTON_LEFT -> "left";
+            case InputConstants.MOUSE_BUTTON_RIGHT -> "right";
+            case InputConstants.MOUSE_BUTTON_MIDDLE -> "middle";
             default -> "button" + button;
         };
     }
 
     private static String modifierNames(int modifiers) {
         StringBuilder text = new StringBuilder("[");
-        if ((modifiers & GLFW.GLFW_MOD_SHIFT) != 0) text.append("shift ");
-        if ((modifiers & GLFW.GLFW_MOD_CONTROL) != 0) text.append("ctrl ");
-        if ((modifiers & GLFW.GLFW_MOD_ALT) != 0) text.append("alt ");
+        if ((modifiers & InputConstants.MOD_SHIFT) != 0) text.append("shift ");
+        if ((modifiers & InputConstants.MOD_CONTROL) != 0) text.append("ctrl ");
+        if ((modifiers & InputConstants.MOD_ALT) != 0) text.append("alt ");
         if (text.length() > 1) text.setLength(text.length() - 1);
         return text.append(']').toString();
     }
 
     private static String keyName(int key) {
         String name = switch (key) {
-            case GLFW.GLFW_KEY_ESCAPE -> "ESC";
-            case GLFW.GLFW_KEY_E -> "E";
-            case GLFW.GLFW_KEY_Q -> "Q";
-            case GLFW.GLFW_KEY_F -> "F";
-            case GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT -> "SHIFT";
-            case GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_RIGHT_CONTROL -> "CTRL";
-            default -> key >= GLFW.GLFW_KEY_1 && key <= GLFW.GLFW_KEY_9 ? "hotbar" + (key - GLFW.GLFW_KEY_0) : "?";
+            case InputConstants.KEY_ESCAPE -> "ESC";
+            case InputConstants.KEY_E -> "E";
+            case InputConstants.KEY_Q -> "Q";
+            case InputConstants.KEY_F -> "F";
+            case InputConstants.KEY_LSHIFT, InputConstants.KEY_RSHIFT -> "SHIFT";
+            case InputConstants.KEY_LCONTROL, InputConstants.KEY_RCONTROL -> "CTRL";
+            default -> key >= InputConstants.KEY_1 && key <= InputConstants.KEY_9
+                    ? "hotbar" + (key - InputConstants.KEY_1 + 1) : "?";
         };
         return name + "(" + key + ")";
     }

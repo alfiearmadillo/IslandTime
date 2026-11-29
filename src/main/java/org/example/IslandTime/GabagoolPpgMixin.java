@@ -45,7 +45,7 @@ public abstract class GabagoolPpgMixin {
 
         // Only inject if the current screen has VERY_CRUDE_GABAGOOL in slot 10 (2nd slot, 2nd row)
         Minecraft client = Minecraft.getInstance();
-        if (client.screen == null || !(client.screen instanceof AbstractContainerScreen<?> handledScreen)) return;
+        if (client.gui.screen() == null || !(client.gui.screen() instanceof AbstractContainerScreen<?> handledScreen)) return;
 
         try {
             Slot gabagoolSlot = handledScreen.getMenu().getSlot(10);

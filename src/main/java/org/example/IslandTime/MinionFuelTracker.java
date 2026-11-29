@@ -644,7 +644,7 @@ public class MinionFuelTracker {
         }
 
         // Check if we're currently in a GUI
-        if (client.screen == null) {
+        if (client.gui.screen() == null) {
             // We're not in any GUI - reset if we were previously in a minion GUI
             if (wasInMinionGui) {
                 leaveMinionGui(client);
@@ -653,7 +653,7 @@ public class MinionFuelTracker {
         }
 
         // Check if the current screen is a container screen
-        if (!(client.screen instanceof AbstractContainerScreen containerScreen)) {
+        if (!(client.gui.screen() instanceof AbstractContainerScreen containerScreen)) {
             // We're in some other GUI - reset if we were in a minion GUI
             if (wasInMinionGui) {
                 leaveMinionGui(client);
@@ -927,7 +927,7 @@ public class MinionFuelTracker {
      * placement, shows a count that has nothing to do with the amount (see {@link FuelSlotWatcher}).
      */
     private static FuelSlotChange.Reading readingOf(ItemStack stack) {
-        boolean isPlaceholder = stack.getItem() == Items.ORANGE_STAINED_GLASS_PANE
+        boolean isPlaceholder = stack.getItem() == Items.STAINED_GLASS_PANE.orange()
                 && stack.getHoverName().getString().equals("Fuel");
         if (stack.isEmpty() || isPlaceholder) return FuelSlotChange.Reading.EMPTY;
         // Fuel items share the same base Item but differ by SkyBlock NBT/hover name, so the

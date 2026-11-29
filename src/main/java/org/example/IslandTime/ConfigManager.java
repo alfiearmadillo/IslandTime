@@ -65,7 +65,10 @@ public class ConfigManager {
 
         try (FileReader reader = new FileReader(configFile)) {
             JsonElement root = JsonParser.parseReader(reader);
-            if (root.isJsonObject()) ProfitConfigMigration.apply(root.getAsJsonObject());
+            if (root.isJsonObject()) {
+                ProfitConfigMigration.apply(root.getAsJsonObject());
+                KeyCodeMigration.apply(root.getAsJsonObject());
+            }
             IslandTimeConfig loaded = gson.fromJson(root, IslandTimeConfig.class);
             if (loaded == null) return new IslandTimeConfig();
             migrateLegacyFuelAlertRepeat(root, loaded);
@@ -114,7 +117,7 @@ public class ConfigManager {
     public static void tick(Minecraft client) {
         if (client == null) return;
 
-        Screen currentScreen = client.screen;
+        Screen currentScreen = client.gui.screen();
 
         // Detect if config screen just closed
         if (configScreenWasOpen && currentScreen == null) {

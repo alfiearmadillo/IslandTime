@@ -123,9 +123,9 @@ public class CritterSafariHud {
     public static void renderHud(GuiGraphicsExtractor context) {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) return;
-        if (client.options != null && client.options.hideGui) return;
+        if (client.gui.hud.isHidden()) return;
         // The move screen draws its own preview, so don't double-draw underneath it.
-        if (client.screen instanceof CritterSafariHudScreen) return;
+        if (client.gui.screen() instanceof CritterSafariHudScreen) return;
         if (!isEnabled() || !isInSafariArea()) return;
 
         render(context, getX(), getY());

@@ -120,7 +120,7 @@ public class ComposterTracker {
      * and Fuel as "stored/capacity", as a second data source next to the tab widget.
      */
     private static void readComposterMenu(Minecraft client, long now) {
-        if (!(client.screen instanceof AbstractContainerScreen<?> containerScreen)
+        if (!(client.gui.screen() instanceof AbstractContainerScreen<?> containerScreen)
                 || !(client.player.containerMenu instanceof ChestMenu menu)) {
             lastAppliedMenuReading = null;
             return;
@@ -264,7 +264,7 @@ public class ComposterTracker {
     }
 
     private static void readUpgradeMenu(Minecraft client) {
-        if (!(client.screen instanceof AbstractContainerScreen containerScreen)) return;
+        if (!(client.gui.screen() instanceof AbstractContainerScreen containerScreen)) return;
         if (!(client.player.containerMenu instanceof ChestMenu menu)) return;
         if (!UPGRADES_TITLE.equalsIgnoreCase(ComposterCalculator.normalize(containerScreen.getTitle().getString()))) return;
 

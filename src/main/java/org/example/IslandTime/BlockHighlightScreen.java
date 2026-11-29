@@ -1,5 +1,6 @@
 package org.example.islandtime;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -9,7 +10,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
@@ -628,14 +628,14 @@ public class BlockHighlightScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (addDialogOpen || editDialogOpen || colorPickerOpen) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == InputConstants.KEY_ESCAPE) {
                 closeDialog();
                 return true;
             }
             if (colorPickerOpen) return true;
             return super.keyPressed(event);
         }
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE || event.key() == GLFW.GLFW_KEY_E) {
+        if (event.key() == InputConstants.KEY_ESCAPE || event.key() == InputConstants.KEY_E) {
             this.onClose();
             return true;
         }

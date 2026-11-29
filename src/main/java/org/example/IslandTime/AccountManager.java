@@ -1,7 +1,7 @@
 package org.example.islandtime;
 
 import com.mojang.authlib.minecraft.UserApiService;
-import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
+import com.mojang.authlib.services.MinecraftServicesDiscoveryService;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -42,6 +42,7 @@ final class AccountManager {
     private static long lastAutomaticAttemptMs = 0;
     private static volatile String appliedToken = null;
     private static volatile long appliedExpiryMs = -1;
+    private static MinecraftServicesDiscoveryService discoveryService = null;
 
     private AccountManager() {
     }
@@ -215,12 +216,19 @@ final class AccountManager {
             setStatus("Signed in, but the account could not be saved: " + e.getMessage(), false);
         }
 
-        // Built here because creating the service talks to Mojang
-        UserApiService userApiService = new YggdrasilAuthenticationService(Proxy.NO_PROXY)
-                .createUserApiService(session.accessToken());
+        // Built here because the first use of the discovery service talks to Mojang
+        UserApiService userApiService = discoveryService().createUserApiService(session.accessToken());
 
         Minecraft client = Minecraft.getInstance();
         client.execute(() -> apply(client, session, userApiService, announce));
+    }
+
+    /** One discovery service is kept, as each one keeps refreshing its service list in the background. */
+    private static synchronized MinecraftServicesDiscoveryService discoveryService() {
+        if (discoveryService == null) {
+            discoveryService = MinecraftServicesDiscoveryService.create(Proxy.NO_PROXY, true);
+        }
+        return discoveryService;
     }
 
     /** Swaps the login into the running game. Runs on the game thread. */

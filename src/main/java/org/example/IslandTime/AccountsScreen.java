@@ -1,12 +1,13 @@
 package org.example.islandtime;
 
-import net.minecraft.util.Util;
+import com.mojang.blaze3d.Blaze3D;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -65,7 +66,7 @@ public class AccountsScreen extends ListEditorScreen {
                 .bounds(x + 110 + BUTTON_GAP, HEADER_Y, 100, 20).build());
         pageButton = addRenderableWidget(Button.builder(Component.literal("Open Page"), btn -> {
                     MsAuth.DeviceCode code = AccountManager.pendingCode();
-                    if (code != null) Util.getPlatform().openUri(code.verificationUri());
+                    if (code != null) Blaze3D.openUri(URI.create(code.verificationUri()));
                 })
                 .bounds(x + 110 + 100 + BUTTON_GAP * 2, HEADER_Y, 90, 20).build());
     }

@@ -1,6 +1,7 @@
 package org.example.islandtime;
 
 import com.mojang.authlib.properties.Property;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -14,7 +15,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -34,7 +35,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -66,6 +66,9 @@ public class WailaHandler {
     /** Whether the WAILA key was held down on the previous tick, so a held key only fires once. */
     private static boolean keyWasDown = false;
 
+    /** SDL_SCANCODE_COUNT: the size of the keyboard state InputConstants.isKeyDown reads. */
+    private static final int SDL_SCANCODE_COUNT = 512;
+
     /**
      * Client tick hook for the WAILA keybind. Fires once per key press while in the world with no
      * screen open. Does nothing if the key is unbound.
@@ -73,14 +76,13 @@ public class WailaHandler {
     public static void tickKeybind(Minecraft client) {
         IslandTimeConfig config = ConfigManager.getConfig();
         int key = config != null && config.waila != null ? config.waila.keybind : -1;
-        // Unbound is stored as 0 or -1; polling a key code GLFW doesn't know raises a GLFW error
-        boolean down = key >= GLFW.GLFW_KEY_SPACE && key <= GLFW.GLFW_KEY_LAST
-                && GLFW.glfwGetKey(client.getWindow().handle(), key) == GLFW.GLFW_PRESS;
+        // Unbound is stored as 0 or -1; the keyboard state only covers the key codes SDL knows
+        boolean down = key > 0 && key < SDL_SCANCODE_COUNT && InputConstants.isKeyDown(key);
 
         boolean pressed = down && !keyWasDown;
         keyWasDown = down;
 
-        if (pressed && client.screen == null && client.player != null && client.level != null) {
+        if (pressed && client.gui.screen() == null && client.player != null && client.level != null) {
             inspect(client);
         }
     }
@@ -367,7 +369,7 @@ public class WailaHandler {
     private static AABB getUntargetablePickBox(Entity entity) {
         AABB box = entity.getBoundingBox();
         if (entity instanceof ArmorStand stand && stand.isMarker()) {
-            EntityDimensions dimensions = EntityType.ARMOR_STAND.getDimensions();
+            EntityDimensions dimensions = EntityTypes.ARMOR_STAND.getDimensions();
             if (stand.isSmall()) dimensions = dimensions.scale(0.5f);
             box = dimensions.makeBoundingBox(stand.position());
         }

@@ -13,7 +13,7 @@ import java.util.Map;
  * The "Render Edge Chunks" setting. Vanilla builds a chunk section only once all eight chunks around it have loaded
  * (and have light), so sections along the edge of what the server sends stay undrawn although their blocks exist.
  * Sodium, which replaces the vanilla renderer, has the same rule for whole chunks. With this on,
- * {@code RenderSectionMixin} (vanilla) and {@code SodiumChunkTrackerMixin} (Sodium) skip that wait.
+ * {@code SectionUpdateTrackerMixin} (vanilla) and {@code SodiumChunkTrackerMixin} (Sodium) skip that wait.
  */
 public final class EdgeChunkRendering {
 
@@ -38,7 +38,7 @@ public final class EdgeChunkRendering {
         client.execute(() -> {
             // Sodium decides which chunks are ready as they load, so the ones already loaded have to be looked at again
             reevaluateSodiumChunks(client);
-            client.levelRenderer.allChanged();
+            client.levelExtractor.allChanged();
         });
     }
 

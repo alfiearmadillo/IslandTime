@@ -60,7 +60,7 @@ public class HuntrapEditorScreen extends ListEditorScreen {
         addRenderableWidget(Button.builder(Component.literal("+ Add Location"), btn -> openAddLocation())
                 .bounds(x, HEADER_Y, addWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Shards"),
-                        btn -> Minecraft.getInstance().setScreen(new HuntrapShardsScreen(this, -1)))
+                        btn -> Minecraft.getInstance().gui.setScreen(new HuntrapShardsScreen(this, -1)))
                 .bounds(x + addWidth + gap, HEADER_Y, shardsWidth, 20).build());
         resetButton = Button.builder(Component.literal("Reset To Defaults"), btn -> {
             if (consumeConfirm("reset")) {
@@ -123,7 +123,7 @@ public class HuntrapEditorScreen extends ListEditorScreen {
     }
 
     private void openLocation(int index) {
-        Minecraft.getInstance().setScreen(new HuntrapLocationScreen(this, index));
+        Minecraft.getInstance().gui.setScreen(new HuntrapLocationScreen(this, index));
     }
 
     private void deleteLocation(int index, String label) {

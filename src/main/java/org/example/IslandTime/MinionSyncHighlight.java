@@ -1,12 +1,10 @@
 package org.example.islandtime;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -37,7 +35,7 @@ public class MinionSyncHighlight {
 
     public static void register() {
         LevelRenderEvents.END_EXTRACTION.register(MinionSyncHighlight::extract);
-        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(MinionSyncHighlight::render);
+        LevelRenderEvents.COLLECT_SUBMITS.register(MinionSyncHighlight::render);
     }
 
     private static void extract(LevelExtractionContext context) {
@@ -80,20 +78,20 @@ public class MinionSyncHighlight {
         if (toDraw.isEmpty()) return;
 
         PoseStack poseStack = context.poseStack();
-        MultiBufferSource.BufferSource bufferSource = context.bufferSource();
         var camera = context.levelState().cameraRenderState.pos;
 
         poseStack.pushPose();
         poseStack.translate(-camera.x, -camera.y, -camera.z);
-        Matrix4fc pose = poseStack.last().pose();
-        VertexConsumer buffer = bufferSource.getBuffer(BlockHighlightRenderer.NO_DEPTH_FILLED_BOX);
-        for (AABB box : toDraw) {
-            BlockHighlightRenderer.renderFilledBox(pose, buffer,
-                    (float) box.minX, (float) box.minY, (float) box.minZ,
-                    (float) box.maxX, (float) box.maxY, (float) box.maxZ,
-                    RED, GREEN, BLUE, ALPHA);
-        }
+        context.submitNodeCollector().submitCustomGeometry(poseStack, BlockHighlightRenderer.NO_DEPTH_FILLED_BOX,
+                (last, buffer) -> {
+                    Matrix4fc pose = last.pose();
+                    for (AABB box : toDraw) {
+                        BlockHighlightRenderer.renderFilledBox(pose, buffer,
+                                (float) box.minX, (float) box.minY, (float) box.minZ,
+                                (float) box.maxX, (float) box.maxY, (float) box.maxZ,
+                                RED, GREEN, BLUE, ALPHA);
+                    }
+                });
         poseStack.popPose();
-        bufferSource.endBatch();
     }
 }

@@ -1,12 +1,11 @@
 package org.example.islandtime;
 
-import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Standalone screen that renders the FavouriteGuiViewer overlay.
@@ -40,24 +39,22 @@ public class FavouriteGuiScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        long window = Minecraft.getInstance().getWindow().handle();
-
         if (BackpackHoverHandler.isFrozen()) {
-            boolean ePressed = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_E) == GLFW.GLFW_PRESS;
-            if (ePressed || event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            boolean ePressed = InputConstants.isKeyDown(InputConstants.KEY_E);
+            if (ePressed || event.key() == InputConstants.KEY_ESCAPE) {
                 BackpackHoverHandler.requestUnfreeze();
             }
             return true;
         }
 
-        boolean ePressed = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_E) == GLFW.GLFW_PRESS;
-        if (ePressed || event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        boolean ePressed = InputConstants.isKeyDown(InputConstants.KEY_E);
+        if (ePressed || event.key() == InputConstants.KEY_ESCAPE) {
             this.onClose();
             return true;
         }
 
-        boolean shiftPressed = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT)  == GLFW.GLFW_PRESS
-                            || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+        boolean shiftPressed = InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                            || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
         if (shiftPressed && BackpackHoverHandler.isShowingOverlay()) {
             BackpackHoverHandler.freeze();
             return true;
