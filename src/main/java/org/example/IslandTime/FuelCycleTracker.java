@@ -260,11 +260,8 @@ public class FuelCycleTracker {
     /** Default mob-kill coins/day at 100% AFK, used as the snapshot baseline for newly created days. */
     private static double mobKillCoinsAt100Baseline = 0.0;
 
-    /** Comment shown on a day whose gabagool price is still the auto-applied default. */
-    public static final String AUTO_PRICE_NOTE = "temp auto price";
-
-    /** Default gabagool price from MoulConfig, or NaN when none is configured. */
-    private static volatile double defaultGabagoolPrice = Double.NaN;
+    /** Comment shown on a day using the live VCG price. */
+    public static final String AUTO_PRICE_NOTE = "auto price";
 
     private static final ConcurrentSkipListMap<String, DayRecord> dayRecords = new ConcurrentSkipListMap<>();
 
@@ -504,10 +501,6 @@ public class FuelCycleTracker {
         public double gabagoolPrice = 0.0;
         /** True when this record's price was explicitly overridden instead of inherited from MoulConfig. */
         public boolean manualGabagoolPrice = false;
-        /** True while {@link #gabagoolPrice} is still the auto-applied MoulConfig default (a
-         *  temporary placeholder until a real price is entered manually). */
-        public boolean autoGabagoolPrice = false;
-
         /** Amount of Crude Gabagool auto-tracked today from Hypixel's periodic "[Sacks]" chat
          *  messages (see SackIncomeTracker) — sum of all positive sack-gain deltas seen today. */
         public double gabagoolAmountAuto = 0.0;
@@ -551,12 +544,12 @@ public class FuelCycleTracker {
             return manualMinionCount != null ? manualMinionCount : minionsRefueledAuto;
         }
 
-        /** True when the price is still the auto-applied default rather than a manual one. */
+        /** True when this day uses the automatic VCG market price rather than a manual override. */
         public boolean hasAutoGabagoolPrice() {
-            return autoGabagoolPrice && !manualGabagoolPrice;
+            return !manualGabagoolPrice;
         }
 
-        /** Notes to display: manual notes win, otherwise flags a still-temporary auto price. */
+        /** Notes to display: manual notes win, otherwise identify the live automatic price. */
         public String getDisplayNotes() {
             if (notes != null && !notes.isBlank()) return notes;
             return hasAutoGabagoolPrice() ? AUTO_PRICE_NOTE : "";
@@ -695,8 +688,33 @@ public class FuelCycleTracker {
             return manualGabagoolAmount != null ? manualGabagoolAmount : gabagoolAmountAuto;
         }
 
+        /** Manual unit price if overridden; otherwise VCG's saved end price or its live sell offer, divided by 192. */
+        public double getGabagoolUnitPrice() {
+            if (manualGabagoolPrice) return gabagoolPrice;
+            return getAutoGabagoolUnitPrice();
+        }
+
+        /** Automatic unit price from the saved end-of-day VCG price or its live sell offer. */
+        public double getAutoGabagoolUnitPrice() {
+            double veryCrudePrice = endVeryCrudeSellOffer != null
+                    ? endVeryCrudeSellOffer
+                    : liveVeryCrudeGabagoolPrice();
+            return veryCrudePrice > 0.0 && Double.isFinite(veryCrudePrice)
+                    ? veryCrudePrice / PriceCache.CRUDE_GABAGOOL_PER_VERY_CRUDE
+                    : Double.NaN;
+        }
+
+        private double liveVeryCrudeGabagoolPrice() {
+            com.google.gson.JsonObject bazaar = PriceCache.peekBazaar();
+            return bazaar == null ? Double.NaN
+                    : PriceCache.getSellOfferPrice(bazaar, InfernoReturnCalculator.VERY_CRUDE_GABAGOOL_ID);
+        }
+
         public double getGabagoolRevenue() {
-            return gabagoolPrice * getEffectiveGabagoolAmount();
+            double amount = getEffectiveGabagoolAmount();
+            if (amount <= 0.0) return 0.0;
+            double unitPrice = getGabagoolUnitPrice();
+            return Double.isFinite(unitPrice) ? unitPrice * amount : Double.NaN;
         }
 
         public double getProfit() {
@@ -773,7 +791,6 @@ public class FuelCycleTracker {
             DayRecord record = new DayRecord(d);
             record.mobKillCoinsAt100 = mobKillCoinsAt100Baseline;
             record.cycleStartMs = System.currentTimeMillis();
-            applyDefaultGabagoolPrice(record);
             return record;
         });
     }
@@ -1180,49 +1197,15 @@ public class FuelCycleTracker {
         if (record == null) return;
         record.gabagoolPrice = Math.max(0.0, value);
         record.manualGabagoolPrice = true;
-        record.autoGabagoolPrice = false;
         save();
     }
 
-    /** Clears a manual price override, reverting the day to the configured default (if any). */
+    /** Clears a manual price override, reverting the day to the automatic VCG price. */
     public static void clearManualGabagoolPrice(String date) {
         DayRecord record = dayRecords.get(date);
         if (record == null || !record.manualGabagoolPrice) return;
         record.manualGabagoolPrice = false;
-        if (!Double.isNaN(defaultGabagoolPrice)) {
-            record.gabagoolPrice = defaultGabagoolPrice;
-            record.autoGabagoolPrice = true;
-        }
         save();
-    }
-
-    /**
-     * Sets the configured default gabagool price ({@code value <= 0} or NaN = no default) and
-     * applies it, without turning it into a manual override, to every day that is still
-     * active or queued, and to any day that never received a price at all. Days that have
-     * already ended keep whatever price they had.
-     */
-    public static void setDefaultGabagoolPrice(double value) {
-        defaultGabagoolPrice = (!Double.isFinite(value) || value <= 0.0) ? Double.NaN : value;
-        if (Double.isNaN(defaultGabagoolPrice)) return;
-
-        boolean changed = false;
-        for (DayRecord record : dayRecords.values()) {
-            changed |= applyDefaultGabagoolPrice(record);
-        }
-        if (changed) save();
-    }
-
-    /** @return true when the record's price was changed. */
-    private static boolean applyDefaultGabagoolPrice(DayRecord record) {
-        double price = defaultGabagoolPrice;
-        if (Double.isNaN(price) || record.manualGabagoolPrice) return false;
-        // Ended days keep their own price; only fill one in if it never received any.
-        if (record.isClosed() && record.gabagoolPrice > 0.0) return false;
-        if (record.gabagoolPrice == price && record.autoGabagoolPrice) return false;
-        record.gabagoolPrice = price;
-        record.autoGabagoolPrice = true;
-        return true;
     }
 
     /** Sets a manual override for gabagool amount, taking precedence over the auto-tracked value. */
@@ -2110,7 +2093,6 @@ public class FuelCycleTracker {
         record.activeMs = 20 * 60 * 60 * 1000L;
         record.mobKillCoinsAt100 = mobKillCoinsAt100Baseline;
         record.gabagoolPrice = 15.0;
-        record.autoGabagoolPrice = false;
         record.gabagoolAmountAuto = 500;
 
         System.out.println("[FuelCycleTracker] DEBUG: Injecting fake day record — " + fakeDate);
@@ -2181,13 +2163,17 @@ public class FuelCycleTracker {
                                             : profit >= 0 ? ChatFormatting.GREEN : ChatFormatting.RED)));
             return;
         }
+        double gabagoolRevenue = record.getGabagoolRevenue();
+        double profit = record.getProfit();
         client.player.sendSystemMessage(
                 Component.literal("  Coins: ").withStyle(ChatFormatting.GRAY)
                         .append(Component.literal(PriceCache.formatCoins(record.getMobKillCoins())).withStyle(ChatFormatting.WHITE))
                         .append(Component.literal(" | Gabagool Revenue: ").withStyle(ChatFormatting.GRAY))
-                        .append(Component.literal(PriceCache.formatCoins(record.getGabagoolRevenue())).withStyle(ChatFormatting.WHITE))
+                        .append(Component.literal(Double.isFinite(gabagoolRevenue)
+                                ? PriceCache.formatCoins(gabagoolRevenue) : "n/a").withStyle(ChatFormatting.WHITE))
                         .append(Component.literal(" | Profit: ").withStyle(ChatFormatting.GRAY))
-                        .append(Component.literal(PriceCache.formatCoins(record.getProfit())).withStyle(ChatFormatting.WHITE)));
+                        .append(Component.literal(Double.isFinite(profit)
+                                ? PriceCache.formatCoins(profit) : "n/a").withStyle(ChatFormatting.WHITE)));
     }
 
     // -------------------------------------------------------------------------

@@ -199,7 +199,7 @@ public class FuelDayScreen extends Screen {
         profitRect = null;
         builtForActive = viewingActive();
         estimateCache.clear();
-        if (estimateEnabled()) PriceCache.requestBazaarRefreshAsync();
+        PriceCache.requestBazaarRefreshAsync();
 
         if (!editDialogOpen) {
             if (builtForActive) {
@@ -322,9 +322,13 @@ public class FuelDayScreen extends Screen {
 
         editGabagoolPriceField = new EditBox(font, dialogX, dialogY + 88, 115, 20, Component.literal("Gabagool Price"));
         editGabagoolPriceField.setMaxLength(16);
-        initialGabagoolPriceText = String.valueOf(record.gabagoolPrice);
+        initialGabagoolPriceText = record.manualGabagoolPrice ? String.valueOf(record.gabagoolPrice) : "";
         editGabagoolPriceField.setValue(initialGabagoolPriceText);
-        editGabagoolPriceField.setHint(Component.literal("blank = default").withStyle(ChatFormatting.GRAY));
+        double autoPrice = record.getAutoGabagoolUnitPrice();
+        String priceHint = Double.isFinite(autoPrice)
+                ? "auto: " + PriceCache.formatCoinsPrecise(autoPrice)
+                : "auto: live VCG / 192";
+        editGabagoolPriceField.setHint(Component.literal(priceHint).withStyle(ChatFormatting.GRAY));
         addRenderableWidget(editGabagoolPriceField);
 
         editGabagoolAmountField = new EditBox(font, dialogX + 125, dialogY + 88, 115, 20, Component.literal("Gabagool Amount"));
@@ -395,8 +399,7 @@ public class FuelDayScreen extends Screen {
             try {
                 FuelCycleTracker.setMobKillCoinsAt100(editDate, Double.parseDouble(editMobKillField.getValue().trim()));
             } catch (NumberFormatException ignored) {}
-            // Only an actual edit counts as a manual price; leaving the field untouched keeps
-            // an auto-applied default (and its "temp auto price" comment) in place.
+            // Only an actual edit counts as a manual price; leaving it blank keeps the live price.
             String gabagoolPriceText = editGabagoolPriceField.getValue().trim();
             if (gabagoolPriceText.isEmpty()) {
                 FuelCycleTracker.clearManualGabagoolPrice(editDate);
@@ -501,7 +504,7 @@ public class FuelDayScreen extends Screen {
             displayNowMs = realNow;
             lastLiveValueRefreshMs = realNow;
             estimateCache.clear();
-            if (estimateEnabled()) PriceCache.requestBazaarRefreshAsync();
+            PriceCache.requestBazaarRefreshAsync();
         }
 
         // The data set in use changed (e.g. from the Data Sets screen), so the buttons no longer fit it
@@ -637,8 +640,10 @@ public class FuelDayScreen extends Screen {
                 if (showEstimate) {
                     line3 = estimateLine(estimateFor(record)) + warped + notes;
                 } else {
+                    double gabagoolRevenue = record.getGabagoolRevenue();
                     line3 = "Coins: " + PriceCache.formatCoins(record.getMobKillCoins(displayNowMs))
-                            + "  Gabagool: " + PriceCache.formatCoins(record.getGabagoolRevenue())
+                            + "  Gabagool: " + (Double.isFinite(gabagoolRevenue)
+                            ? PriceCache.formatCoins(gabagoolRevenue) : "n/a")
                             + " (" + record.getEffectiveGabagoolAmount() + (record.manualGabagoolAmount != null ? " manual" : " auto") + ")"
                             + warped + notes;
                 }
@@ -692,7 +697,8 @@ public class FuelDayScreen extends Screen {
                 double estimated = estimateFor(record).profit();
                 if (!Double.isNaN(estimated)) totalProfit += estimated;
             } else {
-                totalProfit += record.getProfit(displayNowMs);
+                double profit = record.getProfit(displayNowMs);
+                if (!Double.isNaN(profit)) totalProfit += profit;
             }
         }
 
