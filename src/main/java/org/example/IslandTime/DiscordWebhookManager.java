@@ -187,6 +187,31 @@ public class DiscordWebhookManager {
         sendWebhook(url, message);
     }
 
+    /**
+     * Sent when the server announces a restart (see ServerRestartAlertTracker). Either value may be unknown:
+     * {@code type} is null or empty and {@code warpOutSeconds} negative when the server did not give it.
+     */
+    public static void sendRestartAlert(String type, long warpOutSeconds) {
+        String url = webhookUrl;
+        if (url == null || url.isEmpty()) return;
+
+        String time = LocalDateTime.now().format(TIME_FORMATTER);
+        String ping = (discordUserId != null && !discordUserId.isEmpty()) ? "<@" + discordUserId + ">\n" : "";
+        // The type comes from game text; keep it from being able to ping anyone
+        String restartType = (type == null || type.isEmpty()) ? "Unknown" : type.replace("@", "@\u200b");
+        String warpOut = warpOutSeconds < 0 ? "Unknown" : formatWarpOutTime(warpOutSeconds);
+        String message = String.format(
+                "🔄 **Server Restart**\n%sThe server is about to restart\nRestart type: %s\nTime to warp out: %s\nTime: %s",
+                ping, restartType, warpOut, time);
+        sendWebhook(url, message);
+    }
+
+    /** Short times as the server gives them ("60 seconds", not "1 minute"); longer ones to the nearest minute. */
+    private static String formatWarpOutTime(long seconds) {
+        if (seconds < 120) return seconds + " second" + (seconds == 1 ? "" : "s");
+        return formatDuration(seconds * 1000);
+    }
+
     public static void sendCustomMessage(String message) {
         String url = webhookUrl;
         sendCustomMessage(url, message);
