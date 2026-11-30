@@ -4,6 +4,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import org.example.islandtime.ChatMessageStore;
 import org.example.islandtime.SackIncomeTracker;
+import org.example.islandtime.ServerRestartAlertTracker;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,7 +15,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Reads all non-overlay system chat packets directly from the network handler, bypassing Fabric
  * API's cancelable {@code ClientReceiveMessageEvents.ALLOW_GAME}/{@code GAME} event chain
  * entirely for sack messages, and feeds sack-income tracking plus the Player List screen's chat
- * mirror for those messages. Ordinary chat is captured by {@link
+ * mirror for those messages. It also feeds {@link org.example.islandtime.ServerRestartAlertTracker},
+ * since a restart warning must not be lost to another mod hiding the message. Ordinary chat is
+ * captured by {@link
  * org.example.islandtime.ChatMessageStore} through Fabric's normal game-message event so it is
  * not recorded twice.
  *
@@ -52,6 +55,7 @@ public class SackChatPacketMixin {
         if (packet == islandtime$lastPacket) return;
         islandtime$lastPacket = packet;
         SackIncomeTracker.onSackChatMessage(packet.content());
+        ServerRestartAlertTracker.onChatMessage(packet.content());
         if (SackIncomeTracker.isSackChatMessage(packet.content())) {
             ChatMessageStore.addRawMessage(packet.content());
         }

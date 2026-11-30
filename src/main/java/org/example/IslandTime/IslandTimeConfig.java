@@ -368,6 +368,16 @@ public class IslandTimeConfig extends Config {
         )
         @ConfigEditorBoolean
         public boolean evolutionEnabled = true;
+
+        @Expose
+        @ConfigOption(
+                name = "Server Restart Alert",
+                desc = "Send a Discord alert (main webhook and ping ID, as for the off island and disconnect alerts) " +
+                        "when the server announces that it will restart soon, giving the restart type (such as " +
+                        "Scheduled Reboot or Game Update) and how long there is to warp out"
+        )
+        @ConfigEditorBoolean
+        public boolean restartEnabled = true;
     }
 
     public static class Composter {

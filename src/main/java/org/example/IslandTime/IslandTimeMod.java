@@ -59,6 +59,7 @@ public class IslandTimeMod implements ClientModInitializer {
             DisconnectAlertTracker.tick(client);
             FuelExpiredAlertTracker.tick();
             NewYearCakeTracker.tick();
+            ServerRestartAlertTracker.tick();
             BackpackHoverHandler.tick(client);
             SparklingAlert.tick(client);
             GreenhouseBlueprintRenderer.tick(client);
