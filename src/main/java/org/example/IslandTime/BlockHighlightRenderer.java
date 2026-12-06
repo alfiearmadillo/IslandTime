@@ -100,7 +100,7 @@ public class BlockHighlightRenderer {
     );
 
     // Each highlighted position stores its color, alpha, bounds, and through-walls flag
-    record HighlightBox(BlockPos pos, float r, float g, float b, float a,
+    record HighlightBox(BlockPos pos, Block block, float r, float g, float b, float a,
                                float minX, float minY, float minZ,
                                float maxX, float maxY, float maxZ,
                                boolean throughWalls) {}
@@ -175,6 +175,9 @@ public class BlockHighlightRenderer {
     private static long lastScanTick = -1;
     private static final int SCAN_INTERVAL_TICKS = 20;
     private static final int RESCAN_MOVE_THRESHOLD_SQ = 64;
+    // Boxes whose block changed are dropped on this cadence, between the (slower) full rescans
+    private static long lastPruneTick = -1;
+    private static final int PRUNE_INTERVAL_TICKS = 1;
 
     // Async scanning
     private static final AtomicReference<List<HighlightBox>> pendingResult = new AtomicReference<>(null);
@@ -555,11 +558,19 @@ public class BlockHighlightRenderer {
         List<HighlightBox> completed = pendingResult.getAndSet(null);
         if (completed != null) {
             highlightedBoxes = completed;
+            lastPruneTick = -1; // the scan may have started before a block was removed
         }
 
         // Determine if we need to rescan
         BlockPos playerPos = client.player.blockPosition();
         long currentTick = client.level.getGameTime();
+
+        // Removed blocks stop being highlighted right away; new ones wait for the next rescan
+        if (!highlightedBoxes.isEmpty() && (lastPruneTick < 0 || currentTick < lastPruneTick
+                || currentTick - lastPruneTick >= PRUNE_INTERVAL_TICKS)) {
+            lastPruneTick = currentTick;
+            highlightedBoxes = pruneStaleBoxes(client.level, highlightedBoxes);
+        }
         String fingerprint = buildFingerprint(config);
 
         boolean configChanged = !fingerprint.equals(lastConfigFingerprint);
@@ -702,7 +713,7 @@ public class BlockHighlightRenderer {
                                                     float alpha = bAlphas.getOrDefault(block, 0.4f);
                                                     boolean tw = bWalls.getOrDefault(block, true);
                                                     AABB bounds = getBlockBounds(state, level, bpos);
-                                                    addBox(boxes, new HighlightBox(bpos,
+                                                    addBox(boxes, new HighlightBox(bpos, block,
                                                             color[0], color[1], color[2], alpha,
                                                             (float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
                                                             (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ,
@@ -733,7 +744,7 @@ public class BlockHighlightRenderer {
                                                         if (skullColor != null
                                                                 && bpos.distSqr(scanCenter) <= (long) range * range) {
                                                             AABB bounds = getBlockBounds(state, level, bpos);
-                                                            addBox(boxes, new HighlightBox(bpos,
+                                                            addBox(boxes, new HighlightBox(bpos, block,
                                                                     skullColor[0], skullColor[1], skullColor[2], alpha,
                                                                     (float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
                                                                     (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ,
@@ -802,7 +813,7 @@ public class BlockHighlightRenderer {
 
                                     BlockState state = level.getBlockState(bpos);
                                     AABB bounds = getBlockBounds(state, level, bpos);
-                                    addBox(boxes, new HighlightBox(bpos,
+                                    addBox(boxes, new HighlightBox(bpos, state.getBlock(),
                                             sbColor[0], sbColor[1], sbColor[2], alpha,
                                             (float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
                                             (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ,
@@ -833,6 +844,21 @@ public class BlockHighlightRenderer {
             if (lower.contains(rule.needle())) match = rule;
         }
         return match;
+    }
+
+    /**
+     * Returns the boxes whose block is still at its position. The same list is returned when
+     * nothing changed, so the common case allocates nothing.
+     */
+    private static List<HighlightBox> pruneStaleBoxes(ClientLevel level, List<HighlightBox> boxes) {
+        List<HighlightBox> kept = null;
+        for (int i = 0; i < boxes.size(); i++) {
+            HighlightBox box = boxes.get(i);
+            boolean stale = level.getBlockState(box.pos()).getBlock() != box.block();
+            if (stale && kept == null) kept = new ArrayList<>(boxes.subList(0, i));
+            if (!stale && kept != null) kept.add(box);
+        }
+        return kept == null ? boxes : kept;
     }
 
     /** Adds a block box unless the scan already holds {@link #MAX_BLOCK_BOXES}. */
