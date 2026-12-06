@@ -1,6 +1,7 @@
 .gradle
 build/
 build.log
+build-mod.bat
 
 ### Local sample data (debug logs, saves) ###
 exampleData/

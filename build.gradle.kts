@@ -5,6 +5,8 @@ plugins {
 group = "org.example"
 version = "1.7.0"
 
+val minecraftVersion = "26.3"
+
 repositories {
     mavenCentral()
     maven("https://maven.fabricmc.net/")
@@ -15,7 +17,7 @@ repositories {
 }
 
 dependencies {
-    minecraft("com.mojang:minecraft:26.3")
+    minecraft("com.mojang:minecraft:$minecraftVersion")
     // MC 26.1+ is unobfuscated — no mappings or remapping needed
     implementation("net.fabricmc:fabric-loader:0.20.1")
     implementation("net.fabricmc.fabric-api:fabric-api:0.167.0+26.3")
@@ -31,4 +33,9 @@ dependencies {
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+}
+
+// Jar is named IslandTime-<mod version>-<minecraft version>.jar
+tasks.jar {
+    archiveClassifier.set(minecraftVersion)
 }
