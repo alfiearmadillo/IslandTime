@@ -15,17 +15,18 @@ repositories {
 }
 
 dependencies {
-    minecraft("com.mojang:minecraft:26.1")
+    minecraft("com.mojang:minecraft:26.3")
     // MC 26.1+ is unobfuscated — no mappings or remapping needed
-    implementation("net.fabricmc:fabric-loader:0.18.4")
-    implementation("net.fabricmc.fabric-api:fabric-api:0.144.3+26.1")
+    implementation("net.fabricmc:fabric-loader:0.20.1")
+    implementation("net.fabricmc.fabric-api:fabric-api:0.167.0+26.3")
 
-    // MoulConfig - updated for MC 26.1
-    implementation("org.notenoughupdates.moulconfig:modern-26.1:4.5.0") {
-        exclude(group = "org.jetbrains.kotlin")
-        exclude(group = "org.jetbrains.kotlinx")
-    }
-    include("org.notenoughupdates.moulconfig:modern-26.1:4.5.0")
+    // MoulConfig - updated for MC 26.3
+    implementation("org.notenoughupdates.moulconfig:modern-26.3:4.8.0")
+    include("org.notenoughupdates.moulconfig:modern-26.3:4.8.0")
+
+    // MoulConfig's classes are written in Kotlin and expect the stdlib to be provided
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    include("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
 }
 
 java {

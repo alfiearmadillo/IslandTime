@@ -119,7 +119,7 @@ public class BackpackHoverHandler {
                                          AbstractContainerScreen<?> parentScreen) {
         lastMouseX = mouseX;
         lastMouseY = mouseY;
-        stateScreen = Minecraft.getInstance().screen;
+        stateScreen = Minecraft.getInstance().gui.screen();
 
         if (backpackStack != currentBackpack) {
             currentBackpack = backpackStack;
@@ -209,7 +209,7 @@ public class BackpackHoverHandler {
     public static void tick(Minecraft client) {
         // The preview belongs to one specific screen. If that screen was closed
         // (or replaced), nothing will ever render it again to clean up after it.
-        if (client.screen != stateScreen) {
+        if (client.gui.screen() != stateScreen) {
             if (hasBackpackHovered() || pendingUnfreeze || suppressFocusedSlot) {
                 reset();
                 return;

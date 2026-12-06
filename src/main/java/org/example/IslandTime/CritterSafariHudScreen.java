@@ -1,5 +1,6 @@
 package org.example.islandtime;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -7,7 +8,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Screen for repositioning the Critter Safari widget. Drag the widget anywhere on screen; the
@@ -108,7 +108,7 @@ public class CritterSafariHudScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE || event.key() == GLFW.GLFW_KEY_E) {
+        if (event.key() == InputConstants.KEY_ESCAPE || event.key() == InputConstants.KEY_E) {
             this.onClose();
             return true;
         }

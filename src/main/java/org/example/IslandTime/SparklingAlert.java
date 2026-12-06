@@ -7,15 +7,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import org.joml.Matrix4fc;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -71,6 +72,7 @@ public class SparklingAlert {
     private static final RenderPipeline NO_DEPTH_LINES_PIPELINE = RenderPipelines.register(
             RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
                     .withLocation(Identifier.fromNamespaceAndPath("islandtime", "pipeline/no_depth_lines"))
+                    .withColorTargetState(ColorTargetState.DEFAULT)
                     .withDepthStencilState(Optional.empty())
                     .build()
     );
@@ -93,7 +95,7 @@ public class SparklingAlert {
     private SparklingAlert() {}
 
     public static void register() {
-        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(SparklingAlert::render);
+        LevelRenderEvents.COLLECT_SUBMITS.register(SparklingAlert::render);
     }
 
     // -------------------------------------------------------------------------
@@ -196,24 +198,25 @@ public class SparklingAlert {
         float[] color = BlockHighlightRenderer.COLORS[colorIdx];
 
         PoseStack poseStack = context.poseStack();
-        MultiBufferSource.BufferSource bufferSource = context.bufferSource();
 
-        poseStack.pushPose();
-        poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
-        Matrix4fc pose = poseStack.last().pose();
-
-        VertexConsumer buffer = bufferSource.getBuffer(NO_DEPTH_LINES);
         Vec3 start = client.player.getEyePosition(partialTick);
-
+        List<Vec3> ends = new ArrayList<>(sparklings.size());
         for (Entity entity : sparklings) {
             if (entity.isRemoved()) continue;
             Vec3 pos = entity.getPosition(partialTick);
-            Vec3 end = new Vec3(pos.x, pos.y + entity.getBbHeight() / 2.0, pos.z);
-            drawLine(pose, buffer, start, end, color[0], color[1], color[2]);
+            ends.add(new Vec3(pos.x, pos.y + entity.getBbHeight() / 2.0, pos.z));
         }
+        if (ends.isEmpty()) return;
 
+        poseStack.pushPose();
+        poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
+        context.submitNodeCollector().submitCustomGeometry(poseStack, NO_DEPTH_LINES, (last, buffer) -> {
+            Matrix4fc pose = last.pose();
+            for (Vec3 end : ends) {
+                drawLine(pose, buffer, start, end, color[0], color[1], color[2]);
+            }
+        });
         poseStack.popPose();
-        bufferSource.endBatch(NO_DEPTH_LINES);
     }
 
     /**
@@ -224,7 +227,7 @@ public class SparklingAlert {
                                        float partialTick, Vec3 cameraPos) {
         Font font = client.font;
         PoseStack poseStack = context.poseStack();
-        MultiBufferSource.BufferSource bufferSource = context.bufferSource();
+        SubmitNodeCollector collector = context.submitNodeCollector();
         Component label = Component.literal(SPARKLING_MARKER);
         float halfWidth = font.width(label) / 2.0f;
 
@@ -236,17 +239,14 @@ public class SparklingAlert {
             poseStack.translate(pos.x - cameraPos.x,
                     pos.y + entity.getBbHeight() + NAME_TAG_OFFSET - cameraPos.y,
                     pos.z - cameraPos.z);
-            poseStack.mulPose(context.levelState().cameraRenderState.orientation);
+            poseStack.rotate(context.levelState().cameraRenderState.orientation);
             poseStack.scale(NAME_TAG_SCALE, -NAME_TAG_SCALE, NAME_TAG_SCALE);
 
-            font.drawInBatch(label, -halfWidth, 0.0f, NAME_TAG_COLOR, false,
-                    poseStack.last().pose(), bufferSource, Font.DisplayMode.SEE_THROUGH,
-                    NAME_TAG_BACKGROUND, FULL_BRIGHT);
+            collector.submitText(poseStack, -halfWidth, 0.0f, label.getVisualOrderText(), false,
+                    Font.DisplayMode.SEE_THROUGH, FULL_BRIGHT, NAME_TAG_COLOR, NAME_TAG_BACKGROUND, 0);
 
             poseStack.popPose();
         }
-
-        bufferSource.endBatch();
     }
 
     private static void drawLine(Matrix4fc pose, VertexConsumer buffer, Vec3 start, Vec3 end,

@@ -13,9 +13,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.mojang.authlib.properties.Property;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import org.joml.Matrix4fc;
 
 import net.minecraft.nbt.CompoundTag;
@@ -25,8 +25,9 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.oit.OitPipelineSet;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -81,16 +82,25 @@ public class BlockHighlightRenderer {
                     .build()
     );
 
+    // With improved transparency on, translucent render types are drawn through a set of pipelines of their own
+    private static final OitPipelineSet NO_DEPTH_FILLED_OIT_PIPELINES = RenderPipelines.register(
+            OitPipelineSet.builder("islandtime_no_depth_filled_box",
+                            RenderPipeline.builder(RenderPipelines.OIT_DEBUG_FILLED_SNIPPET))
+                    .withoutDepthTest()
+                    .build()
+    );
+
     static final RenderType NO_DEPTH_FILLED_BOX = RenderType.create(
             "islandtime_no_depth_filled_box",
             RenderSetup.builder(NO_DEPTH_FILLED_PIPELINE)
+                    .setOitPipelines(NO_DEPTH_FILLED_OIT_PIPELINES)
                     .sortOnUpload()
                     .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
                     .createRenderSetup()
     );
 
     // Each highlighted position stores its color, alpha, bounds, and through-walls flag
-    record HighlightBox(BlockPos pos, float r, float g, float b, float a,
+    record HighlightBox(BlockPos pos, Block block, float r, float g, float b, float a,
                                float minX, float minY, float minZ,
                                float maxX, float maxY, float maxZ,
                                boolean throughWalls) {}
@@ -165,6 +175,9 @@ public class BlockHighlightRenderer {
     private static long lastScanTick = -1;
     private static final int SCAN_INTERVAL_TICKS = 20;
     private static final int RESCAN_MOVE_THRESHOLD_SQ = 64;
+    // Boxes whose block changed are dropped on this cadence, between the (slower) full rescans
+    private static long lastPruneTick = -1;
+    private static final int PRUNE_INTERVAL_TICKS = 1;
 
     // Async scanning
     private static final AtomicReference<List<HighlightBox>> pendingResult = new AtomicReference<>(null);
@@ -172,7 +185,7 @@ public class BlockHighlightRenderer {
 
     public static void register() {
         LevelRenderEvents.END_EXTRACTION.register(BlockHighlightRenderer::extract);
-        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(BlockHighlightRenderer::render);
+        LevelRenderEvents.COLLECT_SUBMITS.register(BlockHighlightRenderer::render);
     }
 
     /**
@@ -545,11 +558,19 @@ public class BlockHighlightRenderer {
         List<HighlightBox> completed = pendingResult.getAndSet(null);
         if (completed != null) {
             highlightedBoxes = completed;
+            lastPruneTick = -1; // the scan may have started before a block was removed
         }
 
         // Determine if we need to rescan
         BlockPos playerPos = client.player.blockPosition();
         long currentTick = client.level.getGameTime();
+
+        // Removed blocks stop being highlighted right away; new ones wait for the next rescan
+        if (!highlightedBoxes.isEmpty() && (lastPruneTick < 0 || currentTick < lastPruneTick
+                || currentTick - lastPruneTick >= PRUNE_INTERVAL_TICKS)) {
+            lastPruneTick = currentTick;
+            highlightedBoxes = pruneStaleBoxes(client.level, highlightedBoxes);
+        }
         String fingerprint = buildFingerprint(config);
 
         boolean configChanged = !fingerprint.equals(lastConfigFingerprint);
@@ -692,7 +713,7 @@ public class BlockHighlightRenderer {
                                                     float alpha = bAlphas.getOrDefault(block, 0.4f);
                                                     boolean tw = bWalls.getOrDefault(block, true);
                                                     AABB bounds = getBlockBounds(state, level, bpos);
-                                                    addBox(boxes, new HighlightBox(bpos,
+                                                    addBox(boxes, new HighlightBox(bpos, block,
                                                             color[0], color[1], color[2], alpha,
                                                             (float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
                                                             (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ,
@@ -723,7 +744,7 @@ public class BlockHighlightRenderer {
                                                         if (skullColor != null
                                                                 && bpos.distSqr(scanCenter) <= (long) range * range) {
                                                             AABB bounds = getBlockBounds(state, level, bpos);
-                                                            addBox(boxes, new HighlightBox(bpos,
+                                                            addBox(boxes, new HighlightBox(bpos, block,
                                                                     skullColor[0], skullColor[1], skullColor[2], alpha,
                                                                     (float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
                                                                     (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ,
@@ -792,7 +813,7 @@ public class BlockHighlightRenderer {
 
                                     BlockState state = level.getBlockState(bpos);
                                     AABB bounds = getBlockBounds(state, level, bpos);
-                                    addBox(boxes, new HighlightBox(bpos,
+                                    addBox(boxes, new HighlightBox(bpos, state.getBlock(),
                                             sbColor[0], sbColor[1], sbColor[2], alpha,
                                             (float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
                                             (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ,
@@ -823,6 +844,21 @@ public class BlockHighlightRenderer {
             if (lower.contains(rule.needle())) match = rule;
         }
         return match;
+    }
+
+    /**
+     * Returns the boxes whose block is still at its position. The same list is returned when
+     * nothing changed, so the common case allocates nothing.
+     */
+    private static List<HighlightBox> pruneStaleBoxes(ClientLevel level, List<HighlightBox> boxes) {
+        List<HighlightBox> kept = null;
+        for (int i = 0; i < boxes.size(); i++) {
+            HighlightBox box = boxes.get(i);
+            boolean stale = level.getBlockState(box.pos()).getBlock() != box.block();
+            if (stale && kept == null) kept = new ArrayList<>(boxes.subList(0, i));
+            if (!stale && kept != null) kept.add(box);
+        }
+        return kept == null ? boxes : kept;
     }
 
     /** Adds a block box unless the scan already holds {@link #MAX_BLOCK_BOXES}. */
@@ -959,29 +995,32 @@ public class BlockHighlightRenderer {
     }
 
     private static void render(LevelRenderContext context) {
-        if (highlightedBoxes.isEmpty() && highlightedEntityBoxes.isEmpty()) return;
+        List<HighlightBox> boxes = highlightedBoxes;
+        List<EntityHighlightBox> entityBoxes = highlightedEntityBoxes;
+        if (boxes.isEmpty() && entityBoxes.isEmpty()) return;
 
         PoseStack poseStack = context.poseStack();
-        MultiBufferSource.BufferSource bufferSource = context.bufferSource();
+        SubmitNodeCollector collector = context.submitNodeCollector();
 
         var cameraState = context.levelState().cameraRenderState;
-        double camX = cameraState.pos.x;
-        double camY = cameraState.pos.y;
-        double camZ = cameraState.pos.z;
+        Level level = Minecraft.getInstance().level;
 
         poseStack.pushPose();
-        poseStack.translate(-camX, -camY, -camZ);
+        poseStack.translate(-cameraState.pos.x, -cameraState.pos.y, -cameraState.pos.z);
 
-        Matrix4fc pose = poseStack.last().pose();
+        // Through-walls boxes and ordinary ones are separate render types, so each gets its own submit
+        collector.submitCustomGeometry(poseStack, NO_DEPTH_FILLED_BOX, (last, buffer) ->
+                drawBoxes(last.pose(), buffer, boxes, entityBoxes, level, true));
+        collector.submitCustomGeometry(poseStack, RenderTypes.debugFilledBox(), (last, buffer) ->
+                drawBoxes(last.pose(), buffer, boxes, entityBoxes, level, false));
 
-        // Render through-walls boxes
-        VertexConsumer noDepthBuffer = bufferSource.getBuffer(NO_DEPTH_FILLED_BOX);
-        VertexConsumer depthBuffer = bufferSource.getBuffer(RenderTypes.debugFilledBox());
+        poseStack.popPose();
+    }
 
-        Minecraft client = Minecraft.getInstance();
-        Level level = client.level;
-
-        for (HighlightBox box : highlightedBoxes) {
+    private static void drawBoxes(Matrix4fc pose, VertexConsumer buffer, List<HighlightBox> boxes,
+                                  List<EntityHighlightBox> entityBoxes, Level level, boolean throughWalls) {
+        for (HighlightBox box : boxes) {
+            if (box.throughWalls != throughWalls) continue;
             BlockPos pos = box.pos;
             float pad = 0.001f;
             float x0 = pos.getX() + box.minX - pad;
@@ -991,9 +1030,7 @@ public class BlockHighlightRenderer {
             float y1 = pos.getY() + box.maxY + pad;
             float z1 = pos.getZ() + box.maxZ + pad;
 
-            VertexConsumer buffer = box.throughWalls ? noDepthBuffer : depthBuffer;
-
-            if (box.throughWalls) {
+            if (throughWalls) {
                 renderFilledBox(pose, buffer, x0, y0, z0, x1, y1, z1,
                         box.r, box.g, box.b, box.a);
             } else if (level != null) {
@@ -1004,16 +1041,13 @@ public class BlockHighlightRenderer {
             }
         }
 
-        for (EntityHighlightBox box : highlightedEntityBoxes) {
-            VertexConsumer buffer = box.throughWalls() ? noDepthBuffer : depthBuffer;
+        for (EntityHighlightBox box : entityBoxes) {
+            if (box.throughWalls() != throughWalls) continue;
             renderFilledBox(pose, buffer,
                     (float) box.minX(), (float) box.minY(), (float) box.minZ(),
                     (float) box.maxX(), (float) box.maxY(), (float) box.maxZ(),
                     box.r(), box.g(), box.b(), box.a());
         }
-
-        poseStack.popPose();
-        bufferSource.endBatch();
     }
 
     private static void renderExposedFaces(Matrix4fc pose, VertexConsumer buffer,

@@ -1,5 +1,6 @@
 package org.example.islandtime.mixin;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -18,7 +19,6 @@ import org.example.islandtime.FavouriteGuiViewer;
 import org.example.islandtime.GuiDebugLog;
 import org.example.islandtime.MinionFuelTracker;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -175,8 +175,6 @@ public class HandledScreenMixin {
                                              CallbackInfoReturnable<Boolean> cir) {
         if (GuiDebugLog.isActive()) GuiDebugLog.onKey(event.key(), this.hoveredSlot);
 
-        long window = Minecraft.getInstance().getWindow().handle();
-
         // ── Copy Skin from hovered item keybind ──────────────────────────────
         IslandTimeConfig cfg = ConfigManager.getConfig();
         if (cfg != null && cfg.accounts.setSkinKeybind > 0 && event.key() == cfg.accounts.setSkinKeybind) {
@@ -203,11 +201,11 @@ public class HandledScreenMixin {
 
         // ── FavouriteGuiViewer active ──────────────────────────────────────
         if (FavouriteGuiViewer.isActive()) {
-            boolean ePressed = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_E) == GLFW.GLFW_PRESS;
+            boolean ePressed = InputConstants.isKeyDown(InputConstants.KEY_E);
 
             // Frozen backpack on top of the viewer — E/ESC unfreezes
             if (BackpackHoverHandler.isFrozen()) {
-                if (ePressed || event.key() == GLFW.GLFW_KEY_ESCAPE) {
+                if (ePressed || event.key() == InputConstants.KEY_ESCAPE) {
                     BackpackHoverHandler.requestUnfreeze();
                     cir.setReturnValue(true);
                     cir.cancel();
@@ -228,7 +226,7 @@ public class HandledScreenMixin {
             }
 
             // Close the viewer on E or ESC
-            if (ePressed || event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (ePressed || event.key() == InputConstants.KEY_ESCAPE) {
                 FavouriteGuiViewer.close();
                 cir.setReturnValue(true);
                 cir.cancel();
@@ -236,8 +234,8 @@ public class HandledScreenMixin {
             }
 
             // SHIFT → freeze/inspect a backpack that is currently being previewed
-            boolean shiftPressed = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT)  == GLFW.GLFW_PRESS
-                                || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+            boolean shiftPressed = InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                                || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
             if (shiftPressed && BackpackHoverHandler.isShowingOverlay()) {
                 BackpackHoverHandler.freeze();
                 cir.setReturnValue(true);
@@ -257,8 +255,8 @@ public class HandledScreenMixin {
 
         // ── Standalone frozen backpack (no viewer) ─────────────────────────
         if (BackpackHoverHandler.isFrozen()) {
-            boolean ePressed = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_E) == GLFW.GLFW_PRESS;
-            if (ePressed || event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            boolean ePressed = InputConstants.isKeyDown(InputConstants.KEY_E);
+            if (ePressed || event.key() == InputConstants.KEY_ESCAPE) {
                 BackpackHoverHandler.requestUnfreeze();
                 cir.setReturnValue(true);
                 cir.cancel();
@@ -274,8 +272,8 @@ public class HandledScreenMixin {
         }
 
         // ── Normal backpack overlay — SHIFT freezes it ─────────────────────
-        boolean shiftPressed = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT)  == GLFW.GLFW_PRESS
-                            || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+        boolean shiftPressed = InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                            || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
         if (shiftPressed && BackpackHoverHandler.isShowingOverlay()) {
             BackpackHoverHandler.freeze();
             cir.setReturnValue(true);

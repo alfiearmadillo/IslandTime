@@ -61,8 +61,8 @@ public class FavouriteGuiViewer {
         // Deferred via client.execute() so the chat screen's own close logic
         // (which runs after the command returns) cannot overwrite our screen.
         Minecraft client = Minecraft.getInstance();
-        if (!(client.screen instanceof AbstractContainerScreen)) {
-            client.execute(() -> client.setScreen(new FavouriteGuiScreen()));
+        if (!(client.gui.screen() instanceof AbstractContainerScreen)) {
+            client.execute(() -> client.gui.setScreen(new FavouriteGuiScreen()));
         }
 
         return true;

@@ -1,5 +1,6 @@
 package org.example.islandtime;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -8,7 +9,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -275,7 +275,7 @@ public class SkinScreen extends ListEditorScreen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (!isDialogOpen() && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (!isDialogOpen() && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             int tile = tileAt(event.x(), event.y());
             if (tile >= 0) {
                 chooseTile(tile);

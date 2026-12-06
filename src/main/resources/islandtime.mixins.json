@@ -12,11 +12,11 @@
     "GuiDebugPacketMixin",
     "HandledScreenMixin",
     "MouseMixin",
-    "LevelRendererMixin",
+    "LevelExtractorMixin",
     "MinecraftSessionAccessor",
     "MultiPlayerGameModeMixin",
     "ResourcePackMixin",
-    "RenderSectionMixin",
+    "SectionUpdateTrackerMixin",
     "SodiumChunkTrackerMixin",
     "SackChatPacketMixin",
     "TooltipOverrideMixin"

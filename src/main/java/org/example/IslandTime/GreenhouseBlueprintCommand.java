@@ -38,7 +38,7 @@ final class GreenhouseBlueprintCommand {
                 .then(literal("gui")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new GreenhouseBlueprintScreen()));
+                            client.execute(() -> client.gui.setScreen(new GreenhouseBlueprintScreen()));
                             return 1;
                         }))
                 .then(literal("copy")

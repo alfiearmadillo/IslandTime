@@ -145,7 +145,7 @@ public class FuelDataSetsScreen extends ListEditorScreen {
     }
 
     private void view(FuelDataSets.DataSet set) {
-        Minecraft.getInstance().setScreen(new FuelDayScreen(set.id(), this));
+        Minecraft.getInstance().gui.setScreen(new FuelDayScreen(set.id(), this));
     }
 
     private void useSet(FuelDataSets.DataSet set) {

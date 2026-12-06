@@ -59,7 +59,7 @@ public class HuntrapLocationScreen extends ListEditorScreen {
         addRenderableWidget(Button.builder(Component.literal("Rename / Move"), btn -> openRename())
                 .bounds(x, HEADER_Y, renameWidth, 20).build());
         addRenderableWidget(Button.builder(Component.literal("+ Add Shard"),
-                        btn -> Minecraft.getInstance().setScreen(new HuntrapShardsScreen(this, locationIndex)))
+                        btn -> Minecraft.getInstance().gui.setScreen(new HuntrapShardsScreen(this, locationIndex)))
                 .bounds(x + renameWidth + gap, HEADER_Y, addWidth, 20).build());
     }
 

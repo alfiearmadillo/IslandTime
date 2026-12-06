@@ -73,13 +73,13 @@ public class IslandTimeCommand {
                 .then(literal("highlights")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new BlockHighlightScreen()));
+                            client.execute(() -> client.gui.setScreen(new BlockHighlightScreen()));
                             return 1;
                         }))
                 .then(literal("highlight")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new BlockHighlightScreen()));
+                            client.execute(() -> client.gui.setScreen(new BlockHighlightScreen()));
                             return 1;
                         })
                         .then(literal("add")
@@ -203,13 +203,13 @@ public class IslandTimeCommand {
                 .then(literal("highlights")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new BlockHighlightScreen()));
+                            client.execute(() -> client.gui.setScreen(new BlockHighlightScreen()));
                             return 1;
                         }))
                 .then(literal("highlight")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new BlockHighlightScreen()));
+                            client.execute(() -> client.gui.setScreen(new BlockHighlightScreen()));
                             return 1;
                         })
                         .then(literal("add")
@@ -302,43 +302,43 @@ public class IslandTimeCommand {
                 .then(literal("huntrapEditor")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new HuntrapEditorScreen()));
+                            client.execute(() -> client.gui.setScreen(new HuntrapEditorScreen()));
                             return 1;
                         }))
                 .then(literal("players")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new PlayerListScreen()));
+                            client.execute(() -> client.gui.setScreen(new PlayerListScreen()));
                             return 1;
                         }))
                 .then(literal("critters")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new CritterSafariHudScreen()));
+                            client.execute(() -> client.gui.setScreen(new CritterSafariHudScreen()));
                             return 1;
                         }))
                 .then(literal("fueldays")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new FuelDayScreen()));
+                            client.execute(() -> client.gui.setScreen(new FuelDayScreen()));
                             return 1;
                         }))
                 .then(literal("cohort")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new FuelMinionsScreen(null)));
+                            client.execute(() -> client.gui.setScreen(new FuelMinionsScreen(null)));
                             return 1;
                         }))
                 .then(literal("account")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new AccountsScreen(null)));
+                            client.execute(() -> client.gui.setScreen(new AccountsScreen(null)));
                             return 1;
                         }))
                 .then(literal("skin")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new SkinScreen(null)));
+                            client.execute(() -> client.gui.setScreen(new SkinScreen(null)));
                             return 1;
                         })
                         .then(literal("paste")
@@ -401,7 +401,7 @@ public class IslandTimeCommand {
                 .then(literal("datasets")
                         .executes(ctx -> {
                             Minecraft client = ctx.getSource().getClient();
-                            client.execute(() -> client.setScreen(new FuelDataSetsScreen()));
+                            client.execute(() -> client.gui.setScreen(new FuelDataSetsScreen()));
                             return 1;
                         }))
                 .then(literal("settingssave")
@@ -1129,9 +1129,9 @@ public class IslandTimeCommand {
                 new io.github.notenoughupdates.moulconfig.platform.MoulConfigScreenComponent(
                     net.minecraft.network.chat.Component.literal("IslandTime (1.6.0)"),
                     guiContext,
-                    client.screen
+                    client.gui.screen()
                 );
-            client.setScreen(screen);
+            client.gui.setScreen(screen);
         });
         // Schedule a sync after the GUI is closed to apply any changes
         // This will happen on the next tick when the screen is null
@@ -1147,7 +1147,7 @@ public class IslandTimeCommand {
         return literal("fueltime")
                 .executes(ctx -> {
                     Minecraft client = ctx.getSource().getClient();
-                    client.execute(() -> client.setScreen(new FuelDayScreen()));
+                    client.execute(() -> client.gui.setScreen(new FuelDayScreen()));
                     return 1;
                 })
                 .then(literal("debug")

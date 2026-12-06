@@ -9,10 +9,9 @@ import java.util.Map;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.QuadInstance;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
@@ -40,8 +39,15 @@ final class GreenhouseGhostBlocks {
     private static final Map<String, Optional<BlockState>> PARSED = new HashMap<>();
     private static final QuadInstance SCRATCH = new QuadInstance();
     private static ModelBlockRenderer blockRenderer;
+    /** Set when drawing a model went wrong, which happens while the game fills its buffers, after {@link #render} has returned. */
+    private static volatile boolean failed = false;
 
     private GreenhouseGhostBlocks() {}
+
+    /** True once drawing a block model has gone wrong; the blueprint falls back to boxes from then on. */
+    static boolean hasFailed() {
+        return failed;
+    }
 
     // -------------------------------------------------------------------------
     // Block states as text
@@ -133,13 +139,12 @@ final class GreenhouseGhostBlocks {
      * @param grow  how much to inflate it on every side, in blocks, so that a ghost drawn where a
      *              different block already is doesn't flicker against its faces
      */
-    static void render(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, ClientLevel level,
+    static void render(PoseStack poseStack, OrderedSubmitNodeCollector collector, ClientLevel level,
                        BlockState state, BlockPos pos, double camX, double camY, double camZ,
                        float alpha, float grow) {
         Minecraft client = Minecraft.getInstance();
         if (blockRenderer == null) blockRenderer = new ModelBlockRenderer(false, false, client.getBlockColors());
         BlockStateModel model = client.getModelManager().getBlockStateModelSet().get(state);
-        VertexConsumer buffer = bufferSource.getBuffer(RenderTypes.translucentMovingBlock());
         int tint = ARGB.color(Math.max(1, Math.min(255, Math.round(alpha * 255.0f))), 0xFFFFFF);
 
         poseStack.pushPose();
@@ -152,19 +157,29 @@ final class GreenhouseGhostBlocks {
                 poseStack.translate(-0.5, -0.5, -0.5);
             }
 
-            BlockQuadOutput output = (x, y, z, quad, instance) -> {
-                // Copy into our own instance so the colours the renderer prepared are left alone
-                for (int vertex = 0; vertex < 4; vertex++) {
-                    SCRATCH.setColor(vertex, ARGB.multiply(instance.getColor(vertex), tint));
-                    SCRATCH.setLightCoords(vertex, instance.getLightCoords(vertex));
+            // The game fills the buffer later in the frame, with the pose as it is now
+            collector.submitCustomGeometry(poseStack, RenderTypes.translucentMovingBlock(), (last, buffer) -> {
+                PoseStack quadStack = new PoseStack();
+                quadStack.last().set(last);
+                BlockQuadOutput output = (x, y, z, quad, instance) -> {
+                    // Copy into our own instance so the colours the renderer prepared are left alone
+                    for (int vertex = 0; vertex < 4; vertex++) {
+                        SCRATCH.setColor(vertex, ARGB.multiply(instance.getColor(vertex), tint));
+                        SCRATCH.setLightCoords(vertex, instance.getLightCoords(vertex));
+                    }
+                    SCRATCH.setOverlayCoords(instance.overlayCoords());
+                    quadStack.pushPose();
+                    quadStack.translate(x, y, z);
+                    buffer.putBakedQuad(quadStack.last(), quad, SCRATCH);
+                    quadStack.popPose();
+                };
+                try {
+                    blockRenderer.tesselateBlock(output, 0.0f, 0.0f, 0.0f, level, pos, state, model, state.getSeed(pos));
+                } catch (RuntimeException e) {
+                    if (!failed) System.err.println("[IslandTime] Drawing greenhouse ghost blocks failed, using boxes instead: " + e);
+                    failed = true;
                 }
-                SCRATCH.setOverlayCoords(instance.overlayCoords());
-                poseStack.pushPose();
-                poseStack.translate(x, y, z);
-                buffer.putBakedQuad(poseStack.last(), quad, SCRATCH);
-                poseStack.popPose();
-            };
-            blockRenderer.tesselateBlock(output, 0.0f, 0.0f, 0.0f, level, pos, state, model, state.getSeed(pos));
+            });
         } finally {
             poseStack.popPose();
         }
