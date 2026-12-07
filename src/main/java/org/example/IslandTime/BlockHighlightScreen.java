@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -16,7 +17,7 @@ import java.util.List;
 /**
  * GUI screen for block and entity highlight management.
  * Displays a scrollable list of highlight entries with controls for:
- * add, edit (target/color/range/intensity/through-walls/partial match/min size box), enable/disable, delete.
+ * add, edit (target/color/range/intensity/through-walls/partial match/min size box/hitbox outline/0% HP), enable/disable, delete.
  */
 public class BlockHighlightScreen extends Screen {
 
@@ -41,6 +42,10 @@ public class BlockHighlightScreen extends Screen {
     private boolean addThroughWalls = true;
     private boolean addPartialMatch = false;
     private boolean addMinSizeBox = false;
+    private boolean addHitbox = false;
+    private boolean addShowAtZeroHp = false;
+    private EditBox addHitboxColorField;
+    private EditBox addHitboxIntensityField;
 
     // Edit dialog
     private boolean editDialogOpen = false;
@@ -53,6 +58,27 @@ public class BlockHighlightScreen extends Screen {
     private boolean editPartialMatch = false;
     private boolean editPartialMatchInitial = false;
     private boolean editMinSizeBox = false;
+    private boolean editHitbox = false;
+    private boolean editShowAtZeroHp = false;
+    private EditBox editHitboxColorField;
+    private EditBox editHitboxIntensityField;
+
+    // Dialog layout: field rows, relative to dialogBaseY()
+    private static final int Y_TARGET = 12;
+    private static final int Y_COLOR = 42;
+    private static final int Y_RANGE = 72;
+    private static final int Y_AREA = 102;
+    private static final int Y_HITBOX = 132;
+    private static final int Y_TOGGLES1 = 160;
+    private static final int Y_TOGGLES2 = 184;
+    private static final int Y_BUTTONS = 212;
+    private static final int DIALOG_HEIGHT = 254;
+
+    private static final Component TIP_WALLS = Component.literal("Show the highlight through walls");
+    private static final Component TIP_PARTIAL = Component.literal("Match IDs and names by \"contains\" instead of exactly");
+    private static final Component TIP_MIN_BOX = Component.literal("Give entities with no hitbox a 1 block highlight box so they can be seen");
+    private static final Component TIP_HITBOX = Component.literal("Outline the block or entity this entry matches while you aim at it within hit range, with its own color and intensity (works even with the highlight's intensity at 0)");
+    private static final Component TIP_ZERO_HP = Component.literal("Keep highlighting living entities that are at 0 HP (dying, in their death animation). Off drops the highlight as soon as they die");
 
     // Color picker
     private boolean colorPickerOpen = false;
@@ -80,6 +106,24 @@ public class BlockHighlightScreen extends Screen {
         return Component.literal(name + ": " + (on ? "ON" : "OFF"));
     }
 
+    private int dialogBaseY() {
+        return Math.max(18, height / 2 - DIALOG_HEIGHT / 2 + 14);
+    }
+
+    /** A 76 wide ON/OFF button that hands each new state to onChange. */
+    private static Button toggleButton(int x, int y, String name, boolean initial,
+                                       java.util.function.Consumer<Boolean> onChange, Component tooltip) {
+        boolean[] state = {initial};
+        return Button.builder(toggleLabel(name, initial), btn -> {
+                    state[0] = !state[0];
+                    onChange.accept(state[0]);
+                    btn.setMessage(toggleLabel(name, state[0]));
+                })
+                .bounds(x, y, 76, 20)
+                .tooltip(Tooltip.create(tooltip))
+                .build();
+    }
+
     @Override
     protected void init() {
         super.init();
@@ -101,64 +145,64 @@ public class BlockHighlightScreen extends Screen {
         addThroughWalls = config.blockHighlight.throughWalls;
         addPartialMatch = config.blockHighlight.partialMatch;
         addMinSizeBox = config.blockHighlight.minSizeBox;
+        addHitbox = config.blockHighlight.hitbox;
+        addShowAtZeroHp = config.blockHighlight.showAtZeroHp;
         clearWidgets();
 
         int dialogX = width / 2 - 120;
-        int dialogY = height / 2 - 102;
+        int dialogY = dialogBaseY();
 
-        addTargetField = new EditBox(font, dialogX, dialogY + 14, 240, 20, Component.literal("Target"));
+        addTargetField = new EditBox(font, dialogX, dialogY + Y_TARGET, 240, 20, Component.literal("Target"));
         addTargetField.setMaxLength(256);
-        addTargetField.setHint(Component.literal("Block ID, entity:TYPE[name=TEXT], sb:ID, or skull:HASH").withStyle(ChatFormatting.GRAY));
+        addTargetField.setHint(Component.literal("Block ID, entity:TYPE[name=TEXT][head=skull:HASH], sb:ID, or skull:HASH").withStyle(ChatFormatting.GRAY));
         addRenderableWidget(addTargetField);
 
-        addColorField = new EditBox(font, dialogX, dialogY + 48, 240, 20, Component.literal("Color"));
+        addColorField = new EditBox(font, dialogX, dialogY + Y_COLOR, 240, 20, Component.literal("Color"));
         addColorField.setMaxLength(32);
         int colorIdx = Math.max(0, Math.min(config.blockHighlight.color, BlockHighlightRenderer.COLOR_NAMES.length - 1));
         addColorField.setValue(BlockHighlightRenderer.COLOR_NAMES[colorIdx].toLowerCase());
         addColorField.setHint(Component.literal("Color: yellow, #ff0000, etc.").withStyle(ChatFormatting.GRAY));
         addRenderableWidget(addColorField);
 
-        addRangeField = new EditBox(font, dialogX, dialogY + 82, 115, 20, Component.literal("Range"));
+        addRangeField = new EditBox(font, dialogX, dialogY + Y_RANGE, 115, 20, Component.literal("Range"));
         addRangeField.setMaxLength(5);
         addRangeField.setValue(String.valueOf(config.blockHighlight.range));
         addRangeField.setHint(Component.literal("Range (1-320)").withStyle(ChatFormatting.GRAY));
         addRenderableWidget(addRangeField);
 
-        addIntensityField = new EditBox(font, dialogX + 125, dialogY + 82, 115, 20, Component.literal("Intensity"));
+        addIntensityField = new EditBox(font, dialogX + 125, dialogY + Y_RANGE, 115, 20, Component.literal("Intensity"));
         addIntensityField.setMaxLength(3);
         addIntensityField.setValue(String.valueOf(config.blockHighlight.intensity));
         addIntensityField.setHint(Component.literal("Intensity (0-100)").withStyle(ChatFormatting.GRAY));
         addRenderableWidget(addIntensityField);
 
-        addAreaField = new EditBox(font, dialogX, dialogY + 116, 240, 20, Component.literal("Area"));
+        addAreaField = new EditBox(font, dialogX, dialogY + Y_AREA, 240, 20, Component.literal("Area"));
         addAreaField.setMaxLength(64);
         addAreaField.setHint(Component.literal("Area (blank = everywhere)").withStyle(ChatFormatting.GRAY));
         addRenderableWidget(addAreaField);
 
-        // Through Walls / Partial Match / Min Size Box toggles
-        addRenderableWidget(Button.builder(
-                toggleLabel("Walls", addThroughWalls),
-                btn -> {
-                    addThroughWalls = !addThroughWalls;
-                    btn.setMessage(toggleLabel("Walls", addThroughWalls));
-                }
-        ).bounds(dialogX, dialogY + 144, 76, 20).build());
+        addHitboxColorField = new EditBox(font, dialogX, dialogY + Y_HITBOX, 115, 20, Component.literal("Hitbox Color"));
+        addHitboxColorField.setMaxLength(32);
+        addHitboxColorField.setHint(Component.literal("Blank = highlight color").withStyle(ChatFormatting.GRAY));
+        addRenderableWidget(addHitboxColorField);
 
-        addRenderableWidget(Button.builder(
-                toggleLabel("Partial", addPartialMatch),
-                btn -> {
-                    addPartialMatch = !addPartialMatch;
-                    btn.setMessage(toggleLabel("Partial", addPartialMatch));
-                }
-        ).bounds(dialogX + 82, dialogY + 144, 76, 20).build());
+        addHitboxIntensityField = new EditBox(font, dialogX + 125, dialogY + Y_HITBOX, 115, 20, Component.literal("Hitbox Intensity"));
+        addHitboxIntensityField.setMaxLength(3);
+        addHitboxIntensityField.setValue("90");
+        addHitboxIntensityField.setHint(Component.literal("Intensity (0-100)").withStyle(ChatFormatting.GRAY));
+        addRenderableWidget(addHitboxIntensityField);
 
-        addRenderableWidget(Button.builder(
-                toggleLabel("Min Box", addMinSizeBox),
-                btn -> {
-                    addMinSizeBox = !addMinSizeBox;
-                    btn.setMessage(toggleLabel("Min Box", addMinSizeBox));
-                }
-        ).bounds(dialogX + 164, dialogY + 144, 76, 20).build());
+        // Through Walls / Partial Match / Min Size Box / Hitbox Outline / Show At 0% HP toggles
+        addRenderableWidget(toggleButton(dialogX, dialogY + Y_TOGGLES1, "Walls", addThroughWalls,
+                on -> addThroughWalls = on, TIP_WALLS));
+        addRenderableWidget(toggleButton(dialogX + 82, dialogY + Y_TOGGLES1, "Partial", addPartialMatch,
+                on -> addPartialMatch = on, TIP_PARTIAL));
+        addRenderableWidget(toggleButton(dialogX + 164, dialogY + Y_TOGGLES1, "Min Box", addMinSizeBox,
+                on -> addMinSizeBox = on, TIP_MIN_BOX));
+        addRenderableWidget(toggleButton(dialogX, dialogY + Y_TOGGLES2, "Hitbox", addHitbox,
+                on -> addHitbox = on, TIP_HITBOX));
+        addRenderableWidget(toggleButton(dialogX + 82, dialogY + Y_TOGGLES2, "0% HP", addShowAtZeroHp,
+                on -> addShowAtZeroHp = on, TIP_ZERO_HP));
 
         addRenderableWidget(Button.builder(Component.literal("Add"), btn -> {
             String target = addTargetField.getValue().trim();
@@ -172,18 +216,24 @@ public class BlockHighlightScreen extends Screen {
                 try {
                     entry.intensity = Math.max(0, Math.min(100, Integer.parseInt(addIntensityField.getValue().trim())));
                 } catch (NumberFormatException ignored) {}
+                try {
+                    entry.hitboxIntensity = Math.max(0, Math.min(100, Integer.parseInt(addHitboxIntensityField.getValue().trim())));
+                } catch (NumberFormatException ignored) {}
                 entry.throughWalls = addThroughWalls;
                 entry.partialMatch = addPartialMatch;
                 entry.minSizeBox = addMinSizeBox;
+                entry.hitbox = addHitbox;
+                entry.hitboxColor = addHitboxColorField.getValue().trim();
+                entry.showAtZeroHp = addShowAtZeroHp;
                 entry.area = addAreaField.getValue().trim();
                 BlockHighlightManager.getEntries().add(entry);
                 BlockHighlightManager.save();
                 closeDialog();
             }
-        }).bounds(dialogX + 125, dialogY + 186, 55, 20).build());
+        }).bounds(dialogX + 125, dialogY + Y_BUTTONS, 55, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> closeDialog())
-                .bounds(dialogX + 185, dialogY + 186, 55, 20).build());
+                .bounds(dialogX + 185, dialogY + Y_BUTTONS, 55, 20).build());
 
         setFocused(addTargetField);
     }
@@ -195,64 +245,64 @@ public class BlockHighlightScreen extends Screen {
         editPartialMatch = entry.isPartialMatch();
         editPartialMatchInitial = editPartialMatch;
         editMinSizeBox = entry.minSizeBox;
+        editHitbox = entry.hitbox;
+        editShowAtZeroHp = entry.showAtZeroHp;
         clearWidgets();
 
         int dialogX = width / 2 - 120;
-        int dialogY = height / 2 - 102;
+        int dialogY = dialogBaseY();
 
-        editTargetField = new EditBox(font, dialogX, dialogY + 14, 240, 20, Component.literal("Target"));
+        editTargetField = new EditBox(font, dialogX, dialogY + Y_TARGET, 240, 20, Component.literal("Target"));
         editTargetField.setMaxLength(256);
         editTargetField.setValue(entry.target != null ? entry.target : "");
         addRenderableWidget(editTargetField);
 
-        editColorField = new EditBox(font, dialogX, dialogY + 48, 240, 20, Component.literal("Color"));
+        editColorField = new EditBox(font, dialogX, dialogY + Y_COLOR, 240, 20, Component.literal("Color"));
         editColorField.setMaxLength(32);
         editColorField.setValue(entry.color != null ? entry.color : "");
         addRenderableWidget(editColorField);
 
-        editRangeField = new EditBox(font, dialogX, dialogY + 82, 115, 20, Component.literal("Range"));
+        editRangeField = new EditBox(font, dialogX, dialogY + Y_RANGE, 115, 20, Component.literal("Range"));
         editRangeField.setMaxLength(5);
         editRangeField.setValue(String.valueOf(entry.range));
         editRangeField.setHint(Component.literal("Range (1-320)").withStyle(ChatFormatting.GRAY));
         addRenderableWidget(editRangeField);
 
-        editIntensityField = new EditBox(font, dialogX + 125, dialogY + 82, 115, 20, Component.literal("Intensity"));
+        editIntensityField = new EditBox(font, dialogX + 125, dialogY + Y_RANGE, 115, 20, Component.literal("Intensity"));
         editIntensityField.setMaxLength(3);
         editIntensityField.setValue(String.valueOf(entry.intensity));
         editIntensityField.setHint(Component.literal("Intensity (0-100)").withStyle(ChatFormatting.GRAY));
         addRenderableWidget(editIntensityField);
 
-        editAreaField = new EditBox(font, dialogX, dialogY + 116, 240, 20, Component.literal("Area"));
+        editAreaField = new EditBox(font, dialogX, dialogY + Y_AREA, 240, 20, Component.literal("Area"));
         editAreaField.setMaxLength(64);
         editAreaField.setValue(entry.area != null ? entry.area : "");
         editAreaField.setHint(Component.literal("Area (blank = everywhere)").withStyle(ChatFormatting.GRAY));
         addRenderableWidget(editAreaField);
 
-        // Through Walls / Partial Match / Min Size Box toggles
-        addRenderableWidget(Button.builder(
-                toggleLabel("Walls", entry.throughWalls),
-                btn -> {
-                    BlockHighlightManager.HighlightEntry e = BlockHighlightManager.getEntries().get(editIndex);
-                    e.throughWalls = !e.throughWalls;
-                    btn.setMessage(toggleLabel("Walls", e.throughWalls));
-                }
-        ).bounds(dialogX, dialogY + 144, 76, 20).build());
+        editHitboxColorField = new EditBox(font, dialogX, dialogY + Y_HITBOX, 115, 20, Component.literal("Hitbox Color"));
+        editHitboxColorField.setMaxLength(32);
+        editHitboxColorField.setValue(entry.hitboxColor != null ? entry.hitboxColor : "");
+        editHitboxColorField.setHint(Component.literal("Blank = highlight color").withStyle(ChatFormatting.GRAY));
+        addRenderableWidget(editHitboxColorField);
 
-        addRenderableWidget(Button.builder(
-                toggleLabel("Partial", editPartialMatch),
-                btn -> {
-                    editPartialMatch = !editPartialMatch;
-                    btn.setMessage(toggleLabel("Partial", editPartialMatch));
-                }
-        ).bounds(dialogX + 82, dialogY + 144, 76, 20).build());
+        editHitboxIntensityField = new EditBox(font, dialogX + 125, dialogY + Y_HITBOX, 115, 20, Component.literal("Hitbox Intensity"));
+        editHitboxIntensityField.setMaxLength(3);
+        editHitboxIntensityField.setValue(String.valueOf(entry.hitboxIntensity));
+        editHitboxIntensityField.setHint(Component.literal("Intensity (0-100)").withStyle(ChatFormatting.GRAY));
+        addRenderableWidget(editHitboxIntensityField);
 
-        addRenderableWidget(Button.builder(
-                toggleLabel("Min Box", editMinSizeBox),
-                btn -> {
-                    editMinSizeBox = !editMinSizeBox;
-                    btn.setMessage(toggleLabel("Min Box", editMinSizeBox));
-                }
-        ).bounds(dialogX + 164, dialogY + 144, 76, 20).build());
+        // Through Walls / Partial Match / Min Size Box / Hitbox Outline / Show At 0% HP toggles
+        addRenderableWidget(toggleButton(dialogX, dialogY + Y_TOGGLES1, "Walls", entry.throughWalls,
+                on -> BlockHighlightManager.getEntries().get(editIndex).throughWalls = on, TIP_WALLS));
+        addRenderableWidget(toggleButton(dialogX + 82, dialogY + Y_TOGGLES1, "Partial", editPartialMatch,
+                on -> editPartialMatch = on, TIP_PARTIAL));
+        addRenderableWidget(toggleButton(dialogX + 164, dialogY + Y_TOGGLES1, "Min Box", editMinSizeBox,
+                on -> editMinSizeBox = on, TIP_MIN_BOX));
+        addRenderableWidget(toggleButton(dialogX, dialogY + Y_TOGGLES2, "Hitbox", editHitbox,
+                on -> editHitbox = on, TIP_HITBOX));
+        addRenderableWidget(toggleButton(dialogX + 82, dialogY + Y_TOGGLES2, "0% HP", editShowAtZeroHp,
+                on -> editShowAtZeroHp = on, TIP_ZERO_HP));
 
         addRenderableWidget(Button.builder(Component.literal("Save"), btn -> {
             BlockHighlightManager.HighlightEntry e = BlockHighlightManager.getEntries().get(editIndex);
@@ -264,16 +314,22 @@ public class BlockHighlightScreen extends Screen {
             try {
                 e.intensity = Math.max(0, Math.min(100, Integer.parseInt(editIntensityField.getValue().trim())));
             } catch (NumberFormatException ignored) {}
+            try {
+                e.hitboxIntensity = Math.max(0, Math.min(100, Integer.parseInt(editHitboxIntensityField.getValue().trim())));
+            } catch (NumberFormatException ignored) {}
             e.area = editAreaField.getValue().trim();
             // Leave entries saved before the option existed alone unless the toggle was changed
             if (editPartialMatch != editPartialMatchInitial) e.partialMatch = editPartialMatch;
             e.minSizeBox = editMinSizeBox;
+            e.hitbox = editHitbox;
+            e.hitboxColor = editHitboxColorField.getValue().trim();
+            e.showAtZeroHp = editShowAtZeroHp;
             BlockHighlightManager.save();
             closeDialog();
-        }).bounds(dialogX + 125, dialogY + 186, 55, 20).build());
+        }).bounds(dialogX + 125, dialogY + Y_BUTTONS, 55, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("Cancel"), btn -> closeDialog())
-                .bounds(dialogX + 185, dialogY + 186, 55, 20).build());
+                .bounds(dialogX + 185, dialogY + Y_BUTTONS, 55, 20).build());
 
         setFocused(editTargetField);
     }
@@ -302,31 +358,30 @@ public class BlockHighlightScreen extends Screen {
         }
 
         if (addDialogOpen || editDialogOpen) {
+            int baseY = dialogBaseY();
             int dialogX = width / 2 - 130;
-            int dialogY = height / 2 - 114;
-            int dialogH = 224;
-            context.fill(dialogX, dialogY, dialogX + 260, dialogY + dialogH, 0xEE000000);
+            int dialogY = baseY - 14;
+            context.fill(dialogX, dialogY, dialogX + 260, dialogY + DIALOG_HEIGHT, 0xEE000000);
             String title = addDialogOpen ? "Add Highlight" : "Edit Highlight";
             Component titleC = Component.literal(title);
             int tw = font.width(titleC);
             context.text(font, titleC, width / 2 - tw / 2, dialogY + 4, -1, true);
 
             // Labels (same layout for both add and edit)
-            int baseY = height / 2 - 102;
             context.text(font, Component.literal("Target:").withStyle(ChatFormatting.GRAY),
-                    width / 2 - 120, baseY + 4, 0xFFAAAAAA, true);
+                    width / 2 - 120, baseY + Y_TARGET - 10, 0xFFAAAAAA, true);
             context.text(font, Component.literal("Color:").withStyle(ChatFormatting.GRAY),
-                    width / 2 - 120, baseY + 38, 0xFFAAAAAA, true);
+                    width / 2 - 120, baseY + Y_COLOR - 10, 0xFFAAAAAA, true);
             context.text(font, Component.literal("Range:").withStyle(ChatFormatting.GRAY),
-                    width / 2 - 120, baseY + 72, 0xFFAAAAAA, true);
+                    width / 2 - 120, baseY + Y_RANGE - 10, 0xFFAAAAAA, true);
             context.text(font, Component.literal("Intensity:").withStyle(ChatFormatting.GRAY),
-                    width / 2 - 120 + 125, baseY + 72, 0xFFAAAAAA, true);
+                    width / 2 - 120 + 125, baseY + Y_RANGE - 10, 0xFFAAAAAA, true);
             context.text(font, Component.literal("Area:").withStyle(ChatFormatting.GRAY),
-                    width / 2 - 120, baseY + 106, 0xFFAAAAAA, true);
-            context.text(font, Component.literal("Partial: text only needs to be contained").withStyle(ChatFormatting.DARK_GRAY),
-                    width / 2 - 120, baseY + 166, 0xFF777777, true);
-            context.text(font, Component.literal("Min Box: 1 block box for 0-size entities").withStyle(ChatFormatting.DARK_GRAY),
-                    width / 2 - 120, baseY + 175, 0xFF777777, true);
+                    width / 2 - 120, baseY + Y_AREA - 10, 0xFFAAAAAA, true);
+            context.text(font, Component.literal("Hitbox Color:").withStyle(ChatFormatting.GRAY),
+                    width / 2 - 120, baseY + Y_HITBOX - 10, 0xFFAAAAAA, true);
+            context.text(font, Component.literal("Hitbox Intensity:").withStyle(ChatFormatting.GRAY),
+                    width / 2 - 120 + 125, baseY + Y_HITBOX - 10, 0xFFAAAAAA, true);
         }
 
         if (colorPickerOpen) {
@@ -400,6 +455,8 @@ public class BlockHighlightScreen extends Screen {
             String details = "Range:" + entry.range + " Intensity:" + entry.intensity + " Walls:" + (entry.throughWalls ? "Y" : "N");
             if (entry.isPartialMatch()) details += " Partial";
             if (entry.minSizeBox) details += " MinBox";
+            if (entry.wantsHitbox()) details += " Hitbox:" + entry.hitboxIntensity;
+            if (entry.showAtZeroHp) details += " 0%HP";
             if (entry.area != null && !entry.area.isBlank()) {
                 details += " Area:" + entry.area;
             }

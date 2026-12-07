@@ -749,12 +749,14 @@ public class IslandTimeCommand {
     // -------------------------------------------------------------------------
 
     private static int highlightAdd(Minecraft client, String input) {
-        // Input format: "target [color] [partial] [minsize]"
+        // Input format: "target [color] [partial] [minsize] [hitbox] [zerohp]"
         // target can be: stone (block), entity:item_frame (entity), sb:DITTO_SKULL (skyblock id), skull:HASH,
         // or an entity with a name filter: entity:armor_stand[name=Some Name] / entity:*[name=Some Name]
-        // (the name may contain spaces, so a bracketed filter is kept together as part of the target)
-        // The words "partial" (match IDs/names by "contains") and "minsize" (1 block box for entities with
-        // no hitbox) may follow the target in any order next to the color.
+        // (the name may contain spaces, so a bracketed filter is kept together as part of the target).
+        // An entity target can also end in worn item filters: entity:*[head=skull:HASH] / entity:zombie[chest=item:iron_chestplate]
+        // The words "partial" (match IDs/names by "contains"), "minsize" (1 block box for entities with
+        // no hitbox), "hitbox" (outline the target while aiming at it) and "zerohp" (keep highlighting
+        // entities at 0 HP) may follow the target in any order next to the color.
         String trimmed = input.trim();
         String target;
         String rest = "";
@@ -771,6 +773,8 @@ public class IslandTimeCommand {
 
         boolean wantPartial = false;
         boolean wantMinSize = false;
+        boolean wantHitbox = false;
+        boolean wantZeroHp = false;
         StringBuilder colorBuilder = new StringBuilder();
         for (String word : rest.split("\\s+")) {
             if (word.isEmpty()) continue;
@@ -778,6 +782,10 @@ public class IslandTimeCommand {
                 wantPartial = true;
             } else if (word.equalsIgnoreCase("minsize")) {
                 wantMinSize = true;
+            } else if (word.equalsIgnoreCase("hitbox")) {
+                wantHitbox = true;
+            } else if (word.equalsIgnoreCase("zerohp")) {
+                wantZeroHp = true;
             } else {
                 if (colorBuilder.length() > 0) colorBuilder.append(' ');
                 colorBuilder.append(word);
@@ -788,7 +796,7 @@ public class IslandTimeCommand {
         if (target.startsWith("entity:")
                 && !BlockHighlightManager.isValidEntitySpec(target.substring(7))) {
             client.player.sendSystemMessage(
-                    Component.literal("Invalid entity target '" + target + "'. Use entity:TYPE, entity:TYPE[name=TEXT] or entity:*[name=TEXT].")
+                    Component.literal("Invalid entity target '" + target + "'. Use entity:TYPE, entity:TYPE[name=TEXT] or entity:*[name=TEXT], optionally followed by worn item filters like [head=skull:HASH], [chest=item:iron_chestplate] or [mainhand=sb:ID] (slots: head, chest, legs, feet, mainhand, offhand).")
                             .withStyle(ChatFormatting.RED));
             return 1;
         }
@@ -809,19 +817,25 @@ public class IslandTimeCommand {
         // Check for duplicates
         int existing = BlockHighlightManager.findByTarget(target);
         if (existing >= 0) {
-            // Asking again with partial/minsize turns those options on for the existing entry
+            // Asking again with partial/minsize/hitbox/zerohp turns those options on for the existing entry
             BlockHighlightManager.HighlightEntry existingEntry = BlockHighlightManager.getEntries().get(existing);
             boolean turnOnPartial = wantPartial && !existingEntry.isPartialIds();
             boolean turnOnMinSize = wantMinSize && !existingEntry.minSizeBox;
-            if (turnOnPartial || turnOnMinSize) {
+            boolean turnOnHitbox = wantHitbox && !existingEntry.hitbox;
+            boolean turnOnZeroHp = wantZeroHp && !existingEntry.showAtZeroHp;
+            if (turnOnPartial || turnOnMinSize || turnOnHitbox || turnOnZeroHp) {
                 if (turnOnPartial) existingEntry.partialMatch = true;
                 if (turnOnMinSize) existingEntry.minSizeBox = true;
+                if (turnOnHitbox) existingEntry.hitbox = true;
+                if (turnOnZeroHp) existingEntry.showAtZeroHp = true;
                 BlockHighlightManager.save();
                 client.player.sendSystemMessage(
                         Component.literal("Updated highlight: ").withStyle(ChatFormatting.GREEN)
                                 .append(Component.literal(target).withStyle(ChatFormatting.AQUA))
                                 .append(Component.literal((turnOnPartial ? " (partial match on)" : "")
-                                        + (turnOnMinSize ? " (min size box on)" : "")).withStyle(ChatFormatting.GRAY)));
+                                        + (turnOnMinSize ? " (min size box on)" : "")
+                                        + (turnOnHitbox ? " (hitbox outline on)" : "")
+                                        + (turnOnZeroHp ? " (show at 0% HP on)" : "")).withStyle(ChatFormatting.GRAY)));
                 return 1;
             }
             client.player.sendSystemMessage(
@@ -838,9 +852,13 @@ public class IslandTimeCommand {
             entry.throughWalls = config.blockHighlight.throughWalls;
             entry.partialMatch = config.blockHighlight.partialMatch;
             entry.minSizeBox = config.blockHighlight.minSizeBox;
+            entry.hitbox = config.blockHighlight.hitbox;
+            entry.showAtZeroHp = config.blockHighlight.showAtZeroHp;
         }
         if (wantPartial) entry.partialMatch = true;
         if (wantMinSize) entry.minSizeBox = true;
+        if (wantHitbox) entry.hitbox = true;
+        if (wantZeroHp) entry.showAtZeroHp = true;
         BlockHighlightManager.getEntries().add(entry);
         BlockHighlightManager.save();
         client.player.sendSystemMessage(
@@ -936,7 +954,7 @@ public class IslandTimeCommand {
                 // Page 8 - Ghost, WAILA & Block Highlights
                 {"/it ghost", "Client-side remove the block you are looking at. Can be disabled in /it under Misc."},
                 {"/it highlight", "Open the Highlights GUI (same as /it highlights). Use /it highlight add <target> to add from chat."},
-                {"/it highlight add <target>", "Add a block or any registered entity type to highlights. Use entity:item_frame or entity:armor_stand; filter entities by name with entity:armor_stand[name=TEXT] or entity:*[name=TEXT] (any type); sb:DITTO_SKULL and skull:HASH are also supported. Optionally add a color, plus partial (IDs and names only need to contain the text, e.g. entity:ca) and/or minsize (1 block box for entities with no hitbox)."},
+                {"/it highlight add <target>", "Add a block or any registered entity type to highlights. Use entity:item_frame or entity:armor_stand; filter entities by name with entity:armor_stand[name=TEXT] or entity:*[name=TEXT] (any type), and by what they wear or hold with [head=skull:HASH], [chest=item:iron_chestplate] or [mainhand=sb:ID] (slots head, chest, legs, feet, mainhand, offhand), e.g. entity:*[head=skull:HASH]; sb:DITTO_SKULL and skull:HASH are also supported. Optionally add a color, plus partial (IDs and names only need to contain the text, e.g. entity:ca), minsize (1 block box for entities with no hitbox), hitbox (outline the target while you aim at it within hit range) and/or zerohp (keep highlighting entities at 0 HP)."},
                 {"/it highlight remove <id>", "Remove a highlight entry by target name"},
                 {"/it waila", "Inspect the block or entity you're aiming at, even out of reach or untargetable (like marker armor stands). Can be bound to a key in /it > WAILA — shows IDs, position, state, NBT, equipment, skull textures, and SkyBlock custom ID, with buttons to add it to highlights"},
                 {"/it help [page]", "Show this help (pages 1-14)"},

@@ -5,12 +5,12 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
@@ -22,7 +22,6 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -505,6 +504,7 @@ public class WailaHandler {
                     headerShown = true;
                 }
                 sendItemInfo(client, "  " + slot.getName() + ": ", stack);
+                sendWornButtons(client, slot, stack, noHitbox);
             }
         }
 
@@ -606,41 +606,65 @@ public class WailaHandler {
                                         .withHoverEvent(new HoverEvent.ShowText(
                                                 Component.literal("Click to copy item ID").withStyle(ChatFormatting.GRAY))))));
 
-        String skyblockId = getItemSkyBlockId(stack);
+        String skyblockId = ItemIdentity.skyBlockId(stack);
         if (skyblockId != null) {
             sendCopyLine(client, "    SkyBlock ID: ", skyblockId, ChatFormatting.GOLD, "Click to copy SkyBlock ID");
         }
-        String textureHash = getItemSkullTextureHash(stack);
+        String textureHash = ItemIdentity.skullTextureHash(stack);
         if (textureHash != null) {
             sendCopyLine(client, "    Texture Hash: ", textureHash, ChatFormatting.LIGHT_PURPLE,
                     "Click to copy texture hash");
         }
     }
 
-    /** Reads the SkyBlock item ID (custom_data.id) from an item stack, or null. */
-    private static String getItemSkyBlockId(ItemStack stack) {
-        try {
-            CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
-            if (customData == null || customData.isEmpty()) return null;
-            String id = customData.copyTag().getString("id").orElse(null);
-            return id == null || id.isEmpty() ? null : id;
-        } catch (Exception e) {
-            return null;
+    /**
+     * Sends buttons that add a highlight for any entity wearing or holding this item in this slot:
+     * by skull texture and by SkyBlock ID when the item has them, and always by item ID.
+     */
+    private static void sendWornButtons(Minecraft client, EquipmentSlot slot, ItemStack stack, boolean noHitbox) {
+        String slotName = ItemIdentity.nameOf(slot);
+        if (slotName == null) return;
+
+        String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        String shortItemId = itemId.startsWith("minecraft:") ? itemId.substring(10) : itemId;
+        String flags = noHitbox ? " minsize" : "";
+
+        MutableComponent line = Component.literal("    ");
+        boolean any = false;
+        String hash = ItemIdentity.skullTextureHash(stack);
+        if (hash != null && isCommandSafe(hash)) {
+            line.append(wornButton("[+ Texture]", slotName, "skull:" + hash, flags,
+                    "Click to highlight anything with this head texture in its " + slotName + " slot"));
+            any = true;
         }
+        String skyblockId = ItemIdentity.skyBlockId(stack);
+        if (skyblockId != null && isCommandSafe(skyblockId)) {
+            if (any) line.append(Component.literal(" "));
+            line.append(wornButton("[+ SkyBlock ID]", slotName, "sb:" + skyblockId, flags,
+                    "Click to highlight anything with SkyBlock item " + skyblockId + " in its " + slotName + " slot"));
+            any = true;
+        }
+        if (isCommandSafe(shortItemId)) {
+            if (any) line.append(Component.literal(" "));
+            line.append(wornButton("[+ Item]", slotName, "item:" + shortItemId, flags,
+                    "Click to highlight anything with a " + shortItemId + " in its " + slotName + " slot"));
+        }
+        client.player.sendSystemMessage(line);
     }
 
-    /** Reads the skull texture hash from a player head item's profile, or null. */
-    private static String getItemSkullTextureHash(ItemStack stack) {
-        try {
-            var profile = stack.get(DataComponents.PROFILE);
-            if (profile == null) return null;
-            for (Property prop : profile.partialProfile().properties().get("textures")) {
-                String hash = extractTextureHash(new String(Base64.getDecoder().decode(prop.value())));
-                if (hash != null) return hash;
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
+    private static MutableComponent wornButton(String label, String slotName, String value, String flags, String hover) {
+        String target = BlockHighlightManager.buildEntityTarget(null, null,
+                List.of(BlockHighlightManager.parseWornFilter(slotName, value)));
+        return Component.literal(label).withStyle(ChatFormatting.GREEN)
+                .withStyle(style -> style
+                        .withClickEvent(new ClickEvent.RunCommand("/it highlight add " + target + flags))
+                        .withHoverEvent(new HoverEvent.ShowText(
+                                Component.literal(hover).withStyle(ChatFormatting.GRAY))));
+    }
+
+    /** True if the text can go into a highlight target as it is: no spaces or brackets. */
+    private static boolean isCommandSafe(String text) {
+        return !text.isEmpty() && text.chars().noneMatch(c -> Character.isWhitespace(c) || c == '[' || c == ']');
     }
 
     /**

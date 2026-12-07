@@ -43,9 +43,13 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -99,38 +103,47 @@ public class BlockHighlightRenderer {
                     .createRenderSetup()
     );
 
-    // Each highlighted position stores its color, alpha, bounds, and through-walls flag
+    // Each highlighted position stores its color, alpha, bounds, and through-walls flag.
+    // hitbox is the aim outline as {r, g, b, a}, or null when the entry has none.
     record HighlightBox(BlockPos pos, Block block, float r, float g, float b, float a,
                                float minX, float minY, float minZ,
                                float maxX, float maxY, float maxZ,
-                               boolean throughWalls) {}
+                               boolean throughWalls, float[] hitbox) {}
 
     record EntityHighlightBox(double minX, double minY, double minZ,
                               double maxX, double maxY, double maxZ,
                               float r, float g, float b, float a,
                               boolean throughWalls) {}
 
+    /** The aim outline being drawn: the world-space box and its {r, g, b, a}. */
+    record HitOutline(float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float[] rgba) {}
+
     /**
      * An entity highlight rule. A rule matches an entity when its type matches (or the rule has no
-     * type) and its name matches the filter (or the rule has no name filter).
+     * type), its name matches the filter (or the rule has no name filter) and it wears everything the
+     * worn filters ask for.
      *
      * @param typeId      registry ID such as "minecraft:armor_stand" (or, when partialType, the text the
      *                    ID must contain), or null for any entity type
      * @param nameFilter  lower-case text to match the entity's name against, or null for any name
-     * @param partialType match the type ID by "contains" instead of exactly
+     * @param partialType match the type ID (and worn item IDs) by "contains" instead of exactly
      * @param partialName match the name by "contains" instead of exactly
      * @param minSize     highlight entities that have no hitbox with a 1 block box
+     * @param worn        items the entity has to wear or hold, empty for no requirement
+     * @param hitbox      aim outline as {r, g, b, a}, or null for none
+     * @param showAtZeroHp keep matching living entities that are at 0 HP
      */
     record EntityRule(String typeId, String nameFilter, boolean partialType, boolean partialName,
-                      boolean minSize, float[] color, float alpha, boolean throughWalls, int range) {
+                      boolean minSize, float[] color, float alpha, boolean throughWalls, int range,
+                      List<BlockHighlightManager.WornFilter> worn, float[] hitbox, boolean showAtZeroHp) {
         /**
          * Higher scores are more specific; a more specific rule wins when several match. A name
-         * beats a type, and an exact match beats a partial one.
+         * beats a type, an exact match beats a partial one, and worn items beat both.
          */
         int specificity() {
             int type = typeId == null ? 0 : (partialType ? 1 : 2);
             int name = nameFilter == null ? 0 : (partialName ? 3 : 4);
-            return type + name;
+            return type + name + (worn.isEmpty() ? 0 : 5);
         }
     }
 
@@ -139,7 +152,7 @@ public class BlockHighlightRenderer {
      *
      * @param needle lower-case text the ID must contain
      */
-    record IdRule(String needle, float[] color, float alpha, boolean throughWalls, int range) {}
+    record IdRule(String needle, float[] color, float alpha, boolean throughWalls, int range, float[] hitbox) {}
 
     /** Entity box edges shorter than this count as "no hitbox" (marker armor stands, markers, displays). */
     static final double MIN_HITBOX_EDGE = 0.01;
@@ -152,6 +165,15 @@ public class BlockHighlightRenderer {
 
     private static List<HighlightBox> highlightedBoxes = List.of();
     private static List<EntityHighlightBox> highlightedEntityBoxes = List.of();
+
+    // The outline of the aimed block or entity, rebuilt every frame
+    private static HitOutline hitOutline = null;
+    private static final float HIT_BEAM = 0.03f;
+    private static final float HIT_GROW = 0.002f;
+    private static final int HIT_ORDER = 5;
+    // Boxes with an aim outline, by position; rebuilt when the box list changes
+    private static List<HighlightBox> hitboxIndexSource = null;
+    private static Map<BlockPos, HighlightBox> hitboxIndex = Map.of();
 
     /**
      * An entity a highlight rule matched. Only the entity and its rule are kept; the box is rebuilt
@@ -222,14 +244,17 @@ public class BlockHighlightRenderer {
         final Map<Block, Float> blockAlpha = new HashMap<>();
         final Map<Block, Boolean> blockThroughWalls = new HashMap<>();
         final Map<Block, Integer> blockRange = new HashMap<>();
+        final Map<Block, float[]> blockHitbox = new HashMap<>();
         final Map<String, float[]> skullHashColors = new HashMap<>();
         final Map<String, Float> skullHashAlpha = new HashMap<>();
         final Map<String, Boolean> skullHashThroughWalls = new HashMap<>();
         final Map<String, Integer> skullHashRange = new HashMap<>();
+        final Map<String, float[]> skullHashHitbox = new HashMap<>();
         final Map<String, float[]> skyblockIdColors = new HashMap<>();
         final Map<String, Float> skyblockIdAlpha = new HashMap<>();
         final Map<String, Boolean> skyblockIdThroughWalls = new HashMap<>();
         final Map<String, Integer> skyblockIdRange = new HashMap<>();
+        final Map<String, float[]> skyblockIdHitbox = new HashMap<>();
         final List<IdRule> skullPartialRules = new ArrayList<>();
         final List<IdRule> skyblockPartialRules = new ArrayList<>();
         final List<EntityRule> entityRules = new ArrayList<>();
@@ -284,7 +309,7 @@ public class BlockHighlightRenderer {
 
         // Parse from BlockHighlightManager entries
         for (BlockHighlightManager.HighlightEntry he : ordered) {
-            if (!he.enabled || he.intensity <= 0) continue;
+            if (!he.isActive()) continue;
 
             // Area filtering: if entry has an area set, only include if it matches current area
             if (he.area != null && !he.area.isBlank()) {
@@ -293,7 +318,14 @@ public class BlockHighlightRenderer {
 
             float[] color = parseColor(he.color);
             if (color == null) color = defaultColor;
-            float alpha = he.intensity / 125.0f;
+            float alpha = he.intensity > 0 ? he.intensity / 125.0f : 0.0f;
+            float[] hitbox = null;
+            if (he.wantsHitbox()) {
+                float[] hitboxColor = parseColor(he.hitboxColor);
+                if (hitboxColor == null) hitboxColor = color;
+                hitbox = new float[]{hitboxColor[0], hitboxColor[1], hitboxColor[2],
+                        Math.min(1.0f, he.hitboxIntensity / 100.0f)};
+            }
             boolean partial = he.isPartialIds();
 
             if (he.isSkullTarget()) {
@@ -301,12 +333,13 @@ public class BlockHighlightRenderer {
                 if (hash != null && !hash.isEmpty()) {
                     if (partial) {
                         targets.skullPartialRules.add(new IdRule(hash.toLowerCase(Locale.ROOT),
-                                color, alpha, he.throughWalls, he.range));
+                                color, alpha, he.throughWalls, he.range, hitbox));
                     } else {
                         targets.skullHashColors.put(hash, color);
                         targets.skullHashAlpha.put(hash, alpha);
                         targets.skullHashThroughWalls.put(hash, he.throughWalls);
                         targets.skullHashRange.put(hash, he.range);
+                        targets.skullHashHitbox.put(hash, hitbox);
                     }
                 }
             } else if (he.isSkyBlockTarget()) {
@@ -314,17 +347,18 @@ public class BlockHighlightRenderer {
                 if (sbId != null && !sbId.isEmpty()) {
                     if (partial) {
                         targets.skyblockPartialRules.add(new IdRule(sbId.toLowerCase(Locale.ROOT),
-                                color, alpha, he.throughWalls, he.range));
+                                color, alpha, he.throughWalls, he.range, hitbox));
                     } else {
                         targets.skyblockIdColors.put(sbId, color);
                         targets.skyblockIdAlpha.put(sbId, alpha);
                         targets.skyblockIdThroughWalls.put(sbId, he.throughWalls);
                         targets.skyblockIdRange.put(sbId, he.range);
+                        targets.skyblockIdHitbox.put(sbId, hitbox);
                     }
                 }
             } else if (he.isEntityTarget()) {
                 addEntityTarget(targets, he.getEntityId(), color, alpha, he.throughWalls, he.range,
-                        partial, he.isPartialNames(), he.minSizeBox);
+                        partial, he.isPartialNames(), he.minSizeBox, hitbox, he.showAtZeroHp);
             } else if (partial) {
                 String text = he.target == null ? "" : he.target.trim();
                 if (text.isEmpty()) continue;
@@ -337,6 +371,7 @@ public class BlockHighlightRenderer {
                     targets.blockAlpha.put(block, alpha);
                     targets.blockThroughWalls.put(block, he.throughWalls);
                     targets.blockRange.put(block, he.range);
+                    targets.blockHitbox.put(block, hitbox);
                 }
             } else {
                 String blockId = he.getBlockId();
@@ -349,10 +384,11 @@ public class BlockHighlightRenderer {
                     targets.blockAlpha.put(block, alpha);
                     targets.blockThroughWalls.put(block, he.throughWalls);
                     targets.blockRange.put(block, he.range);
+                    targets.blockHitbox.put(block, hitbox);
                 } else {
                     // Allow entity IDs without the optional entity: prefix as well.
                     addEntityTarget(targets, targetId.toString(), color, alpha, he.throughWalls, he.range,
-                            false, false, he.minSizeBox);
+                            false, false, he.minSizeBox, hitbox, he.showAtZeroHp);
                 }
             }
         }
@@ -361,12 +397,14 @@ public class BlockHighlightRenderer {
     }
 
     /**
-     * Adds an entity rule from an entity spec: "TYPE", "TYPE[name=TEXT]" or "*[name=TEXT]".
+     * Adds an entity rule from an entity spec: "TYPE", "TYPE[name=TEXT]" or "*[name=TEXT]", each
+     * optionally followed by worn item filters like "[head=skull:HASH]".
      * With partialType the type is any text contained in an entity type ID instead of a registered ID.
      */
     private static void addEntityTarget(ScanTarget targets, String entitySpec, float[] color,
                                         float alpha, boolean throughWalls, int range,
-                                        boolean partialType, boolean partialName, boolean minSize) {
+                                        boolean partialType, boolean partialName, boolean minSize,
+                                        float[] hitbox, boolean showAtZeroHp) {
         if (!BlockHighlightManager.isValidEntitySpec(entitySpec)) return;
 
         String typeKey = null;
@@ -390,7 +428,8 @@ public class BlockHighlightRenderer {
             nameFilter = normalizeEntityName(nameFilter);
         }
         targets.entityRules.add(new EntityRule(typeKey, nameFilter, partialType, partialName, minSize,
-                color, alpha, throughWalls, range));
+                color, alpha, throughWalls, range, BlockHighlightManager.parseWornFilters(entitySpec),
+                hitbox, showAtZeroHp));
     }
 
     /**
@@ -410,7 +449,10 @@ public class BlockHighlightRenderer {
         EntityRule best = null;
         int bestSpecificity = 0;
         String name = null;
+        // Dying entities keep being drawn for a moment, with 0 HP; rules only highlight them if they ask to
+        boolean atZeroHp = entity instanceof LivingEntity living && living.isDeadOrDying();
         for (EntityRule rule : rules) {
+            if (atZeroHp && !rule.showAtZeroHp()) continue;
             if (rule.typeId() != null
                     && !BlockHighlightManager.idMatches(rule.typeId(), entityTypeId, rule.partialType())) continue;
             int specificity = rule.specificity();
@@ -422,6 +464,9 @@ public class BlockHighlightRenderer {
                 }
                 if (!BlockHighlightManager.nameMatches(rule.nameFilter(), name, rule.partialName())) continue;
             }
+            if (!rule.worn().isEmpty()
+                    && !(entity instanceof LivingEntity living
+                    && ItemIdentity.wearsAll(living, rule.worn(), rule.partialType()))) continue;
             best = rule;
             bestSpecificity = specificity;
         }
@@ -446,7 +491,9 @@ public class BlockHighlightRenderer {
               .append(e.range).append(",").append(e.throughWalls).append(",")
               .append(e.enabled).append(",").append(e.intensity).append(",")
               .append(e.area != null ? e.area : "").append(",")
-              .append(e.partialMatch).append(",").append(e.minSizeBox).append(";");
+              .append(e.partialMatch).append(",").append(e.minSizeBox).append(",")
+              .append(e.hitbox).append(",").append(e.hitboxColor).append(",")
+              .append(e.hitboxIntensity).append(",").append(e.showAtZeroHp).append(";");
         }
         return sb.toString();
     }
@@ -546,7 +593,7 @@ public class BlockHighlightRenderer {
         // Check if anything is configured at all
         boolean hasManagerEntries = config.blockHighlight.enabled
                 && BlockHighlightManager.getEntries().stream()
-                .anyMatch(e -> e.enabled && e.intensity > 0);
+                .anyMatch(BlockHighlightManager.HighlightEntry::isActive);
 
         if (!hasManagerEntries) {
             highlightedBoxes = List.of();
@@ -642,6 +689,9 @@ public class BlockHighlightRenderer {
             Map<Block, Float> bAlphas = new HashMap<>(targets.blockAlpha);
             Map<Block, Boolean> bWalls = new HashMap<>(targets.blockThroughWalls);
             Map<Block, Integer> bRanges = new HashMap<>(targets.blockRange);
+            Map<Block, float[]> bHitboxes = new HashMap<>(targets.blockHitbox);
+            Map<String, float[]> skullHitboxes = new HashMap<>(targets.skullHashHitbox);
+            Map<String, float[]> sbIdHitboxes = new HashMap<>(targets.skyblockIdHitbox);
 
             final boolean capturedHasSkyBlockTargets = hasSkyBlockTargets;
 
@@ -717,7 +767,7 @@ public class BlockHighlightRenderer {
                                                             color[0], color[1], color[2], alpha,
                                                             (float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
                                                             (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ,
-                                                            tw));
+                                                            tw, bHitboxes.get(block)));
                                                 }
                                                 continue; // Don't also check skull
                                             }
@@ -732,6 +782,7 @@ public class BlockHighlightRenderer {
                                                         int range = skullRanges.getOrDefault(hash, scanRadius);
                                                         float alpha = skullAlphas.getOrDefault(hash, 0.4f);
                                                         boolean tw = skullWalls.getOrDefault(hash, true);
+                                                        float[] hitbox = skullHitboxes.get(hash);
                                                         if (skullColor == null) {
                                                             IdRule rule = findIdRule(skullPartial, hash);
                                                             if (rule != null) {
@@ -739,6 +790,7 @@ public class BlockHighlightRenderer {
                                                                 range = rule.range();
                                                                 alpha = rule.alpha();
                                                                 tw = rule.throughWalls();
+                                                                hitbox = rule.hitbox();
                                                             }
                                                         }
                                                         if (skullColor != null
@@ -748,7 +800,7 @@ public class BlockHighlightRenderer {
                                                                     skullColor[0], skullColor[1], skullColor[2], alpha,
                                                                     (float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
                                                                     (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ,
-                                                                    tw));
+                                                                    tw, hitbox));
                                                         }
                                                     }
                                                 }
@@ -800,6 +852,7 @@ public class BlockHighlightRenderer {
                                     int range = sbIdRanges.getOrDefault(sbId, scanRadius);
                                     float alpha = sbIdAlphas.getOrDefault(sbId, 0.4f);
                                     boolean tw = sbIdWalls.getOrDefault(sbId, true);
+                                    float[] hitbox = sbIdHitboxes.get(sbId);
                                     if (sbColor == null) {
                                         IdRule rule = findIdRule(sbIdPartial, sbId);
                                         if (rule == null) continue;
@@ -807,6 +860,7 @@ public class BlockHighlightRenderer {
                                         range = rule.range();
                                         alpha = rule.alpha();
                                         tw = rule.throughWalls();
+                                        hitbox = rule.hitbox();
                                     }
 
                                     if (bpos.distSqr(scanCenter) > (long) range * range) continue;
@@ -817,7 +871,7 @@ public class BlockHighlightRenderer {
                                             sbColor[0], sbColor[1], sbColor[2], alpha,
                                             (float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
                                             (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ,
-                                            tw));
+                                            tw, hitbox));
                                 } catch (Exception ignored) {
                                 }
                             }
@@ -830,6 +884,53 @@ public class BlockHighlightRenderer {
         }
 
         updateEntityHighlights(client, client.level, playerPos, currentTick, config);
+        updateHitOutline(client, config);
+    }
+
+    /**
+     * Works out the aim outline for this frame: the block or entity the player is aiming at, if it is in hit
+     * range (the game only reports a target it can reach) and a highlight entry with a hitbox outline matches it.
+     */
+    private static void updateHitOutline(Minecraft client, IslandTimeConfig config) {
+        hitOutline = null;
+        HitResult hit = client.hitResult;
+        if (hit == null) return;
+
+        if (hit instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK) {
+            if (hitboxIndexSource != highlightedBoxes) {
+                Map<BlockPos, HighlightBox> index = new HashMap<>();
+                for (HighlightBox box : highlightedBoxes) {
+                    if (box.hitbox() != null) index.put(box.pos(), box);
+                }
+                hitboxIndex = index;
+                hitboxIndexSource = highlightedBoxes;
+            }
+            HighlightBox box = hitboxIndex.get(blockHit.getBlockPos());
+            if (box == null) return;
+            BlockPos pos = box.pos();
+            hitOutline = new HitOutline(
+                    pos.getX() + box.minX() - HIT_GROW, pos.getY() + box.minY() - HIT_GROW, pos.getZ() + box.minZ() - HIT_GROW,
+                    pos.getX() + box.maxX() + HIT_GROW, pos.getY() + box.maxY() + HIT_GROW, pos.getZ() + box.maxZ() + HIT_GROW,
+                    box.hitbox());
+        } else if (hit instanceof EntityHitResult entityHit) {
+            Entity entity = entityHit.getEntity();
+            if (entity.isRemoved()) return;
+            for (TrackedEntity tracked : trackedEntities) {
+                if (tracked.entity() != entity) continue;
+                float[] rgba = tracked.rule().hitbox();
+                if (rgba == null) return;
+                boolean smooth = config.blockHighlight.smoothEntities;
+                float partialTick = smooth ? client.getDeltaTracker().getGameTimeDeltaPartialTick(false) : 1.0f;
+                Vec3 tickPos = entity.position();
+                Vec3 drawPos = smooth ? entity.getPosition(partialTick) : tickPos;
+                // The real bounding box: this outlines what the player can hit, so it isn't grown for min size
+                AABB bounds = entity.getBoundingBox().inflate(HIT_GROW)
+                        .move(drawPos.x - tickPos.x, drawPos.y - tickPos.y, drawPos.z - tickPos.z);
+                hitOutline = new HitOutline((float) bounds.minX, (float) bounds.minY, (float) bounds.minZ,
+                        (float) bounds.maxX, (float) bounds.maxY, (float) bounds.maxZ, rgba);
+                return;
+            }
+        }
     }
 
     /**
@@ -908,6 +1009,7 @@ public class BlockHighlightRenderer {
         highlightedEntityBoxes = List.of();
         trackedLevel = null;
         lastEntityMatchTick = -1;
+        hitOutline = null;
     }
 
     /**
@@ -997,7 +1099,8 @@ public class BlockHighlightRenderer {
     private static void render(LevelRenderContext context) {
         List<HighlightBox> boxes = highlightedBoxes;
         List<EntityHighlightBox> entityBoxes = highlightedEntityBoxes;
-        if (boxes.isEmpty() && entityBoxes.isEmpty()) return;
+        HitOutline outline = hitOutline;
+        if (boxes.isEmpty() && entityBoxes.isEmpty() && outline == null) return;
 
         PoseStack poseStack = context.poseStack();
         SubmitNodeCollector collector = context.submitNodeCollector();
@@ -1009,18 +1112,49 @@ public class BlockHighlightRenderer {
         poseStack.translate(-cameraState.pos.x, -cameraState.pos.y, -cameraState.pos.z);
 
         // Through-walls boxes and ordinary ones are separate render types, so each gets its own submit
-        collector.submitCustomGeometry(poseStack, NO_DEPTH_FILLED_BOX, (last, buffer) ->
-                drawBoxes(last.pose(), buffer, boxes, entityBoxes, level, true));
-        collector.submitCustomGeometry(poseStack, RenderTypes.debugFilledBox(), (last, buffer) ->
-                drawBoxes(last.pose(), buffer, boxes, entityBoxes, level, false));
+        if (!boxes.isEmpty() || !entityBoxes.isEmpty()) {
+            collector.submitCustomGeometry(poseStack, NO_DEPTH_FILLED_BOX, (last, buffer) ->
+                    drawBoxes(last.pose(), buffer, boxes, entityBoxes, level, true));
+            collector.submitCustomGeometry(poseStack, RenderTypes.debugFilledBox(), (last, buffer) ->
+                    drawBoxes(last.pose(), buffer, boxes, entityBoxes, level, false));
+        }
+
+        // The aim outline is drawn without a depth test so the target's own model can't hide it
+        if (outline != null) {
+            collector.order(HIT_ORDER).submitCustomGeometry(poseStack, NO_DEPTH_FILLED_BOX, (last, buffer) ->
+                    drawOutline(last.pose(), buffer, outline));
+        }
 
         poseStack.popPose();
+    }
+
+    /** The twelve edges of the box as thin beams, never thicker than a third of the box's smallest side. */
+    private static void drawOutline(Matrix4fc pose, VertexConsumer buffer, HitOutline o) {
+        float[] c = o.rgba();
+        float x0 = o.minX(), y0 = o.minY(), z0 = o.minZ();
+        float x1 = o.maxX(), y1 = o.maxY(), z1 = o.maxZ();
+        float t = Math.min(HIT_BEAM, Math.min(x1 - x0, Math.min(y1 - y0, z1 - z0)) / 3.0f);
+        for (int i = 0; i < 4; i++) {
+            float y = (i & 1) == 0 ? y0 : y1 - t;
+            float z = (i & 2) == 0 ? z0 : z1 - t;
+            renderFilledBox(pose, buffer, x0, y, z, x1, y + t, z + t, c[0], c[1], c[2], c[3]);
+        }
+        for (int i = 0; i < 4; i++) {
+            float x = (i & 1) == 0 ? x0 : x1 - t;
+            float z = (i & 2) == 0 ? z0 : z1 - t;
+            renderFilledBox(pose, buffer, x, y0 + t, z, x + t, y1 - t, z + t, c[0], c[1], c[2], c[3]);
+        }
+        for (int i = 0; i < 4; i++) {
+            float x = (i & 1) == 0 ? x0 : x1 - t;
+            float y = (i & 2) == 0 ? y0 : y1 - t;
+            renderFilledBox(pose, buffer, x, y, z0 + t, x + t, y + t, z1 - t, c[0], c[1], c[2], c[3]);
+        }
     }
 
     private static void drawBoxes(Matrix4fc pose, VertexConsumer buffer, List<HighlightBox> boxes,
                                   List<EntityHighlightBox> entityBoxes, Level level, boolean throughWalls) {
         for (HighlightBox box : boxes) {
-            if (box.throughWalls != throughWalls) continue;
+            if (box.throughWalls != throughWalls || box.a <= 0) continue;
             BlockPos pos = box.pos;
             float pad = 0.001f;
             float x0 = pos.getX() + box.minX - pad;
@@ -1042,7 +1176,7 @@ public class BlockHighlightRenderer {
         }
 
         for (EntityHighlightBox box : entityBoxes) {
-            if (box.throughWalls() != throughWalls) continue;
+            if (box.throughWalls() != throughWalls || box.a() <= 0) continue;
             renderFilledBox(pose, buffer,
                     (float) box.minX(), (float) box.minY(), (float) box.minZ(),
                     (float) box.maxX(), (float) box.maxY(), (float) box.maxZ(),

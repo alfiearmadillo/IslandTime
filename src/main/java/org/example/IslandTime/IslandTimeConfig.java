@@ -1172,6 +1172,16 @@ public class IslandTimeConfig extends Config {
         @ConfigOption(name = "Default Min Size Box", desc = "Default for new entries: give entities that have no hitbox (marker armor stands, markers, display entities) a 1 block highlight box so they can be seen. Can be changed per entry in the highlights GUI")
         @ConfigEditorBoolean
         public boolean minSizeBox = false;
+
+        @Expose
+        @ConfigOption(name = "Default Hitbox Outline", desc = "Default for new entries: outline the block or entity an entry matches while you aim at it within hit range. Has its own color and intensity, and works even when the highlight itself is turned off (intensity 0). Can be changed per entry in the highlights GUI")
+        @ConfigEditorBoolean
+        public boolean hitbox = false;
+
+        @Expose
+        @ConfigOption(name = "Default Show At 0% HP", desc = "Default for new entries: keep highlighting living entities that are at 0 HP (dying, still shown in their death animation). Off stops highlighting a mob as soon as it dies. Can be changed per entry in the highlights GUI")
+        @ConfigEditorBoolean
+        public boolean showAtZeroHp = false;
     }
 
     public static class GreenhouseBlueprintSettings {
