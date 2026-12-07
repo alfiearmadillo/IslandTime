@@ -10,8 +10,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Manages a persistent list of highlight entries stored as JSON.
@@ -33,6 +36,9 @@ public class BlockHighlightManager {
      * - An entity with a name filter like "entity:armor_stand[name=Sparkling Critter]", or just a
      *   name filter for any entity type like "entity:*[name=Sparkling Critter]". The name filter is a
      *   case-insensitive "contains" match against the entity's name (formatting codes ignored).
+     * - Worn item filters after an entity target, like "entity:*[head=skull:HASH]" or
+     *   "entity:zombie[chest=item:iron_chestplate]". The slot is head, chest, legs, feet, mainhand or
+     *   offhand and the value is "skull:HASH", "sb:SKYBLOCK_ID" or "item:ITEM_ID"; every filter has to match.
      * - A skull texture hash prefixed with "skull:" like "skull:abc123..."
      * - A SkyBlock item ID prefixed with "sb:" like "sb:DITTO_SKULL"
      *
@@ -57,6 +63,16 @@ public class BlockHighlightManager {
         public Boolean partialMatch;
         /** Entities with no hitbox (zero size) get a 1 block box so they can be seen. */
         public boolean minSizeBox = false;
+        /**
+         * Outline the block or entity this entry matches while the player is aiming at it within hit range.
+         * Has its own color and intensity, and works even when the highlight itself is switched off (intensity 0).
+         */
+        public boolean hitbox = false;
+        /** Hitbox outline color; empty uses the highlight color. */
+        public String hitboxColor = "";
+        public int hitboxIntensity = 90; // 0-100
+        /** Keep highlighting living entities that are at 0 HP (dying, in their death animation). */
+        public boolean showAtZeroHp = false;
 
         public HighlightEntry() {}
 
@@ -64,6 +80,16 @@ public class BlockHighlightManager {
             this.target = target;
             this.color = color;
             this.partialMatch = Boolean.FALSE;
+        }
+
+        /** Returns true if the hitbox outline is on and visible. */
+        public boolean wantsHitbox() {
+            return hitbox && hitboxIntensity > 0;
+        }
+
+        /** Returns true if the entry draws anything at all: the highlight or the hitbox outline. */
+        public boolean isActive() {
+            return enabled && (intensity > 0 || wantsHitbox());
         }
 
         /**
@@ -137,6 +163,14 @@ public class BlockHighlightManager {
         }
 
         /**
+         * Returns the worn item filters of an entity target ("entity:TYPE[head=skull:HASH]"),
+         * empty if there are none.
+         */
+        public List<WornFilter> getWornFilters() {
+            return isEntityTarget() ? parseWornFilters(getEntityId()) : List.of();
+        }
+
+        /**
          * Returns the skull texture hash (without the "skull:" prefix).
          */
         public String getSkullHash() {
@@ -184,14 +218,86 @@ public class BlockHighlightManager {
         }
     }
 
+    /** The slots a worn item filter can name. */
+    private static final Pattern WORN_GROUP = Pattern.compile(
+            "\\[(head|chest|legs|feet|mainhand|offhand)=([^\\]]*)\\]\\s*$", Pattern.CASE_INSENSITIVE);
+
     /**
-     * Returns the entity type part of an entity spec ("TYPE", "TYPE[name=TEXT]" or "*[name=TEXT]"),
-     * or null if the spec has no type (empty or "*").
+     * A filter on an item an entity wears or holds: "[head=skull:HASH]", "[chest=item:iron_chestplate]",
+     * "[mainhand=sb:ASPECT_OF_THE_END]". An entity matches when the item in the slot does.
+     *
+     * @param slot head, chest, legs, feet, mainhand or offhand
+     * @param kind what the text is: a skull texture hash, a SkyBlock item ID or a registry item ID
+     * @param text the hash or ID
+     */
+    public record WornFilter(String slot, Kind kind, String text) {
+        public enum Kind { SKULL, SKYBLOCK, ITEM }
+
+        /** The filter as it is written in a target, like "[head=skull:HASH]". */
+        public String toSpec() {
+            String prefix = switch (kind) {
+                case SKULL -> "skull:";
+                case SKYBLOCK -> "sb:";
+                case ITEM -> "item:";
+            };
+            return "[" + slot + "=" + prefix + text + "]";
+        }
+    }
+
+    /** The parts of an entity spec once its worn item filters are taken off the end. */
+    private record SplitSpec(String base, List<WornFilter> filters, boolean valid) {}
+
+    /**
+     * Parses one worn item filter, or returns null if the slot is unknown or the value is empty.
+     * The value is "skull:HASH", "sb:ID" or "item:ID"; a bare ID counts as an item ID.
+     */
+    public static WornFilter parseWornFilter(String slot, String value) {
+        if (slot == null || value == null) return null;
+        String slotName = slot.trim().toLowerCase(Locale.ROOT);
+        if (ItemIdentity.slotOf(slotName) == null) return null;
+        String text = value.trim();
+        String lower = text.toLowerCase(Locale.ROOT);
+        WornFilter.Kind kind = WornFilter.Kind.ITEM;
+        if (lower.startsWith("skull:")) {
+            kind = WornFilter.Kind.SKULL;
+            text = text.substring(6).trim();
+        } else if (lower.startsWith("sb:")) {
+            kind = WornFilter.Kind.SKYBLOCK;
+            text = text.substring(3).trim();
+        } else if (lower.startsWith("item:")) {
+            text = text.substring(5).trim();
+        }
+        return text.isEmpty() ? null : new WornFilter(slotName, kind, text);
+    }
+
+    /** Splits the worn item filters ("[head=...]" groups) off the end of an entity spec. */
+    private static SplitSpec splitWorn(String entitySpec) {
+        String base = entitySpec == null ? "" : entitySpec.trim();
+        LinkedList<WornFilter> filters = new LinkedList<>();
+        boolean valid = true;
+        Matcher matcher;
+        while ((matcher = WORN_GROUP.matcher(base)).find()) {
+            WornFilter filter = parseWornFilter(matcher.group(1), matcher.group(2));
+            if (filter == null) valid = false; else filters.addFirst(filter);
+            base = base.substring(0, matcher.start()).trim();
+        }
+        return new SplitSpec(base, List.copyOf(filters), valid);
+    }
+
+    /** Returns the worn item filters of an entity spec, in the order they were written. */
+    public static List<WornFilter> parseWornFilters(String entitySpec) {
+        return splitWorn(entitySpec).filters();
+    }
+
+    /**
+     * Returns the entity type part of an entity spec ("TYPE", "TYPE[name=TEXT]", "*[name=TEXT]" or
+     * "TYPE[head=skull:HASH]"), or null if the spec has no type (empty or "*").
      */
     public static String parseEntityTypeId(String entitySpec) {
         if (entitySpec == null) return null;
-        int bracket = entitySpec.indexOf('[');
-        String type = (bracket >= 0 ? entitySpec.substring(0, bracket) : entitySpec).trim();
+        String base = splitWorn(entitySpec).base();
+        int bracket = base.indexOf('[');
+        String type = (bracket >= 0 ? base.substring(0, bracket) : base).trim();
         return type.isEmpty() || type.equals("*") ? null : type;
     }
 
@@ -201,9 +307,10 @@ public class BlockHighlightManager {
      */
     public static String parseEntityNameFilter(String entitySpec) {
         if (entitySpec == null) return null;
-        int bracket = entitySpec.indexOf('[');
+        String base = splitWorn(entitySpec).base();
+        int bracket = base.indexOf('[');
         if (bracket < 0) return null;
-        String filter = entitySpec.substring(bracket + 1).trim();
+        String filter = base.substring(bracket + 1).trim();
         if (filter.endsWith("]")) filter = filter.substring(0, filter.length() - 1);
         if (!filter.regionMatches(true, 0, "name=", 0, 5)) return null;
         String name = filter.substring(5).trim();
@@ -211,13 +318,19 @@ public class BlockHighlightManager {
     }
 
     /**
-     * Returns true if the entity spec (the part after "entity:") is well formed: either a plain
-     * entity type, or an optional type followed by a non-empty "[name=TEXT]" filter.
+     * Returns true if the entity spec (the part after "entity:") is well formed: a plain entity type,
+     * or an optional type followed by a non-empty "[name=TEXT]" filter, in either case optionally followed
+     * by worn item filters. Worn item filters alone ("*[head=skull:HASH]") are fine too.
      */
     public static boolean isValidEntitySpec(String entitySpec) {
         if (entitySpec == null || entitySpec.isBlank()) return false;
-        if (entitySpec.indexOf('[') < 0) return parseEntityTypeId(entitySpec) != null;
-        return entitySpec.trim().endsWith("]") && parseEntityNameFilter(entitySpec) != null;
+        SplitSpec split = splitWorn(entitySpec);
+        if (!split.valid()) return false;
+        String base = split.base();
+        boolean hasWorn = !split.filters().isEmpty();
+        if (base.isEmpty() || base.equals("*")) return hasWorn;
+        if (base.indexOf('[') < 0) return parseEntityTypeId(base) != null;
+        return base.endsWith("]") && parseEntityNameFilter(base) != null;
     }
 
     /**
@@ -225,9 +338,18 @@ public class BlockHighlightManager {
      * Pass a null/blank type for a name-only filter that matches any entity type.
      */
     public static String buildEntityTarget(String entityTypeId, String nameFilter) {
+        return buildEntityTarget(entityTypeId, nameFilter, List.of());
+    }
+
+    /**
+     * Builds an entity target from an optional entity type ID, an optional name filter and worn item filters.
+     */
+    public static String buildEntityTarget(String entityTypeId, String nameFilter, List<WornFilter> worn) {
         String type = entityTypeId == null || entityTypeId.isBlank() ? "*" : entityTypeId.trim();
-        if (nameFilter == null || nameFilter.isBlank()) return "entity:" + type;
-        return "entity:" + type + "[name=" + nameFilter.trim() + "]";
+        StringBuilder target = new StringBuilder("entity:").append(type);
+        if (nameFilter != null && !nameFilter.isBlank()) target.append("[name=").append(nameFilter.trim()).append(']');
+        for (WornFilter filter : worn) target.append(filter.toSpec());
+        return target.toString();
     }
 
     /**
