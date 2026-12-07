@@ -2,7 +2,12 @@ package org.example.islandtime;
 
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,7 +44,32 @@ public class EvolutionAlertTracker {
         IslandTimeConfig config = ConfigManager.getConfig();
         if (config == null || !config.chatAlerts.evolutionEnabled) return;
 
-        DiscordWebhookManager.sendEvolutionAlert(itemName);
+        DiscordWebhookManager.sendEvolutionAlert(itemName, itemColor(message, itemName));
+    }
+
+    /**
+     * The color the item's name has in the chat message (its rarity color), as RGB, or null if the name is
+     * uncolored or can't be found.
+     */
+    static Integer itemColor(Component message, String itemName) {
+        StringBuilder text = new StringBuilder();
+        List<Integer> colors = new ArrayList<>();
+        message.visit((style, content) -> {
+            TextColor color = style.getColor();
+            for (int i = 0; i < content.length(); i++) {
+                text.append(content.charAt(i));
+                colors.add(color == null ? null : color.getValue());
+            }
+            return Optional.empty();
+        }, Style.EMPTY);
+
+        int start = text.indexOf("Your " + itemName);
+        if (start < 0) return null;
+        start += "Your ".length();
+        for (int i = start; i < start + itemName.length(); i++) {
+            if (!Character.isWhitespace(text.charAt(i))) return colors.get(i);
+        }
+        return null;
     }
 
     /** Returns the evolved item's name, or null when the text is not an evolution message. */

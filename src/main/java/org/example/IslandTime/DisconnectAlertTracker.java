@@ -108,13 +108,10 @@ public class DisconnectAlertTracker {
     private static void sendDisconnectAlert(long disconnectedDuration) {
         String time        = LocalDateTime.now().format(TIME_FORMATTER);
         String durationStr = formatDuration(disconnectedDuration);
-        String message = String.format(
-                "⚠️ **Disconnected from Server**\n" +
-                "You have been disconnected from the server\n" +
-                "Disconnected for: %s\nTime: %s",
-                durationStr, time);
-        String userId = DiscordWebhookManager.getDiscordUserId();
-        if (userId != null && !userId.isEmpty()) message = "<@" + userId + ">\n" + message;
+        String message = DiscordAnsi.message(DiscordWebhookManager.getDiscordUserId(), DiscordAnsi.RED, "⚠️ Disconnected from Server",
+                "You have been disconnected from the server",
+                "Disconnected for: " + DiscordAnsi.value(durationStr),
+                DiscordAnsi.timeLine(time));
         DiscordWebhookManager.sendCustomMessage(message);
     }
 
