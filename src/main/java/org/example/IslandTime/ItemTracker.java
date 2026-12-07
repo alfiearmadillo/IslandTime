@@ -228,12 +228,16 @@ public class ItemTracker {
     private static void handleMissingItem(long now) {
         if (trackedAlertSpeed == AlertSpeed.OFF) return;
         long timeSince = now - lastIncrementTime;
+        String item = DiscordAnsi.value(trackedItemName);
         if (!hasAlerted && timeSince >= trackedAlertSpeed.firstAlertMs) {
-            sendAlert("⚠️ **Item Missing**\nYour tracked item (" + trackedItemName + ") is not in your inventory!");
+            sendAlert("⚠️ Item Missing",
+                    "Your tracked item (" + item + ") is not in your inventory!");
             hasAlerted    = true;
             lastAlertTime = now;
         } else if (hasAlerted && (now - lastAlertTime) >= trackedAlertSpeed.repeatAlertMs) {
-            sendAlert("⚠️ **Item Still Missing**\nYour tracked item (" + trackedItemName + ") is still not in your inventory!\nTime missing: " + formatDuration(timeSince));
+            sendAlert("⚠️ Item Still Missing",
+                    "Your tracked item (" + item + ") is still not in your inventory!",
+                    "Time missing: " + DiscordAnsi.value(formatDuration(timeSince)));
             lastAlertTime = now;
         }
     }
@@ -241,22 +245,27 @@ public class ItemTracker {
     private static void handleStatsNotIncreasing(long now) {
         if (trackedAlertSpeed == AlertSpeed.OFF) return;
         long timeSince = now - lastIncrementTime;
+        String item = DiscordAnsi.value(trackedItemName);
         if (!hasAlerted && timeSince >= trackedAlertSpeed.firstAlertMs) {
-            sendAlert("⚠️ **Stats Not Increasing**\nYour tracked item (" + trackedItemName + ") stats haven't increased in " + formatDuration(timeSince) + "!");
+            sendAlert("⚠️ Stats Not Increasing",
+                    "Your tracked item (" + item + ") stats haven't increased in "
+                            + DiscordAnsi.value(formatDuration(timeSince)) + "!");
             hasAlerted    = true;
             lastAlertTime = now;
         } else if (hasAlerted && (now - lastAlertTime) >= trackedAlertSpeed.repeatAlertMs) {
-            sendAlert("⚠️ **Stats Still Not Increasing**\nYour tracked item (" + trackedItemName + ") stats still haven't increased!\nTime without increase: " + formatDuration(timeSince));
+            sendAlert("⚠️ Stats Still Not Increasing",
+                    "Your tracked item (" + item + ") stats still haven't increased!",
+                    "Time without increase: " + DiscordAnsi.value(formatDuration(timeSince)));
             lastAlertTime = now;
         }
     }
 
-    private static void sendAlert(String message) {
+    private static void sendAlert(String title, String... lines) {
         String time = LocalDateTime.now().format(TIME_FORMATTER);
-        String fullMessage = message + "\nTime: " + time;
-        String userId = DiscordWebhookManager.getDiscordUserId();
-        if (userId != null && !userId.isEmpty()) fullMessage = "<@" + userId + ">\n" + fullMessage;
-        DiscordWebhookManager.sendCustomMessage(fullMessage);
+        String[] all = java.util.Arrays.copyOf(lines, lines.length + 1);
+        all[lines.length] = DiscordAnsi.timeLine(time);
+        DiscordWebhookManager.sendCustomMessage(
+                DiscordAnsi.message(DiscordWebhookManager.getDiscordUserId(), DiscordAnsi.GOLD, title, all));
     }
 
     private static String formatDuration(long millis) {

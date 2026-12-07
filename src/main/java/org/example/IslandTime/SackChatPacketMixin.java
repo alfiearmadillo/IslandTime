@@ -29,31 +29,41 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * though the underlying packet was still fully received. Hooking {@code handleSystemChat} at
  * {@code HEAD} reads the packet's content before any mod has a chance to react to or cancel it.
  *
- * <p><b>Duplicate-invocation guard:</b> real-world testing showed both gabagool tracking and the
- * chat mirror consistently double-counting/double-displaying every message — not a parsing
- * artifact (a captured "+147 items" message was independently verified to parse to a single
- * "+147 Crude Gabagool" match), but the {@code islandtime$onSystemChat} hook itself apparently
- * running twice per real chat line. Since this happened uniformly for every kind of message (not
- * just "[Sacks]" ones), and no other mixin or code path in this mod touches
- * {@code handleSystemChat} or calls {@code SackIncomeTracker}/{@code ChatMessageStore} a second
- * time, the most likely explanation is the exact same {@link ClientboundSystemChatPacket}
- * instance reaching this injected hook twice for one real network delivery. Guarding by object
- * identity (not content) against immediate repeat invocation of the same packet instance fixes
- * this without any risk of ever suppressing two separate, genuinely repeated real messages
- * (which would always be different packet instances even if their text happens to match).
+ * <p><b>Duplicate-invocation guard:</b> {@code handleSystemChat} starts with
+ * {@code PacketUtils.ensureRunningOnSameThread}, so every packet reaches this hook twice: first on
+ * the network thread, then again on the main thread once it has been queued there. Guarding by
+ * object identity (not content) skips the repeat without any risk of suppressing two separate,
+ * genuinely repeated real messages (which would always be different packet instances even if their
+ * text happens to match). Remembering only the last packet is not enough: two packets that arrive
+ * back to back (the two lines of a restart notice) interleave as A, B, A, B, so each of them
+ * would be processed twice. The last few packets are remembered instead.
  */
 @Mixin(ClientPacketListener.class)
 public class SackChatPacketMixin {
 
-    /** The last packet instance this hook actually processed, to guard against re-invocation. */
+    /** The most recent packet instances this hook processed, compared by identity. */
     @Unique
-    private static ClientboundSystemChatPacket islandtime$lastPacket;
+    private static final ClientboundSystemChatPacket[] islandtime$recentPackets = new ClientboundSystemChatPacket[16];
+    @Unique
+    private static int islandtime$nextSlot;
+
+    /** True the first time a packet instance is seen; false for the repeat invocation of the same packet. */
+    @Unique
+    private static boolean islandtime$firstSight(ClientboundSystemChatPacket packet) {
+        synchronized (islandtime$recentPackets) {
+            for (ClientboundSystemChatPacket seen : islandtime$recentPackets) {
+                if (seen == packet) return false;
+            }
+            islandtime$recentPackets[islandtime$nextSlot] = packet;
+            islandtime$nextSlot = (islandtime$nextSlot + 1) % islandtime$recentPackets.length;
+            return true;
+        }
+    }
 
     @Inject(method = "handleSystemChat", at = @At("HEAD"))
     private void islandtime$onSystemChat(ClientboundSystemChatPacket packet, CallbackInfo ci) {
         if (packet.overlay()) return;
-        if (packet == islandtime$lastPacket) return;
-        islandtime$lastPacket = packet;
+        if (!islandtime$firstSight(packet)) return;
         SackIncomeTracker.onSackChatMessage(packet.content());
         ServerRestartAlertTracker.onChatMessage(packet.content());
         if (SackIncomeTracker.isSackChatMessage(packet.content())) {
