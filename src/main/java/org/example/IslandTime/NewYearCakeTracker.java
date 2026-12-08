@@ -44,7 +44,7 @@ public class NewYearCakeTracker {
         lastRegularReminderElapsed = 0L;
         finalReminderSent = false;
         if (getReminderSpeed() != ReminderSpeed.OFF) {
-            sendNotification(DiscordAnsi.GREEN,
+            sendNotification(DiscordAnsi.GREEN, "NY Cake 60m",
                     "🍰 New Year Cake Available!",
                     "The New Year's Celebration has started. A special cake is available for " + DiscordAnsi.value("1 hour") + ".");
         }
@@ -70,7 +70,7 @@ public class NewYearCakeTracker {
         // Check the final reminder before regular reminders. In FAST mode, both are due on
         // the same five-minute cadence, but only the final reminder may be sent in this window.
         if (!finalReminderSent && remaining <= LAST_CHANCE_LEAD_MS) {
-            sendNotification(DiscordAnsi.RED,
+            sendNotification(DiscordAnsi.RED, "NY Cake 5m",
                     "⚠️ New Year Cake Last Chance!",
                     "The New Year Cake expires in about " + DiscordAnsi.value("5 minutes") + " and has not been claimed yet.");
             finalReminderSent = true;
@@ -83,7 +83,7 @@ public class NewYearCakeTracker {
         if (elapsed - lastRegularReminderElapsed < speed.intervalMs) return;
 
         long minutesRemaining = (remaining + 59_999L) / 60_000L;
-        sendNotification(DiscordAnsi.GOLD,
+        sendNotification(DiscordAnsi.GOLD, "NY Cake " + minutesRemaining + "m",
                 "🍰 New Year Cake Reminder",
                 "The New Year Cake has about " + DiscordAnsi.value(minutesRemaining + " minutes") + " left to claim.");
         lastRegularReminderElapsed = elapsed;
@@ -105,7 +105,7 @@ public class NewYearCakeTracker {
         };
     }
 
-    private static void sendNotification(int titleColor, String title, String body) {
+    private static void sendNotification(int titleColor, String summary, String title, String body) {
         IslandTimeConfig config = ConfigManager.getConfig();
         if (config == null) return;
 
@@ -117,7 +117,7 @@ public class NewYearCakeTracker {
         String userId = config.newYearCakes.discordUserId == null
                 ? ""
                 : config.newYearCakes.discordUserId.trim();
-        DiscordWebhookManager.sendCustomMessage(webhookUrl, DiscordAnsi.message(userId, titleColor, title, body));
+        DiscordWebhookManager.sendCustomMessage(webhookUrl, DiscordAnsi.message(userId, titleColor, summary, title, body));
     }
 
     private enum ReminderSpeed {
