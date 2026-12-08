@@ -73,10 +73,10 @@ public class PriceCache {
     static final double[] VERY_CRUDE_GABAGOOL_QTY_BY_GRADE = {0.125, 3, 36};
 
     /**
-     * Sulphuric Coal is not priced as it is on the Bazaar but from what it is crafted from: 16 Enchanted Coal and
-     * 1 Enchanted Sulphur make 4 of it, so each takes 4 Enchanted Coal and a quarter of an Enchanted Sulphur.
+     * Sulphuric Coal is not priced as it is on the Bazaar but from what it is crafted from: 12 Enchanted Coal and
+     * 1 Enchanted Sulphur make 4 of it, so each takes 3 Enchanted Coal and a quarter of an Enchanted Sulphur.
      */
-    static final int ENCHANTED_COAL_PER_SULPHURIC_COAL = 4;
+    static final int ENCHANTED_COAL_PER_SULPHURIC_COAL = 3;
     static final double ENCHANTED_SULPHUR_PER_SULPHURIC_COAL = 0.25;
 
     /** The Enchanted Coal one fuel of this grade needs, for all its Sulphuric Coal. */
@@ -102,7 +102,7 @@ public class PriceCache {
 
     /**
      * Returns the full buy-order crafting cost of one Epic (medium) Inferno Minion Fuel:
-     * 100x Enchanted Coal and 6.25x Enchanted Sulphur (the 25 Sulphuric Coal), 3x Very Crude Gabagool,
+     * 75x Enchanted Coal and 6.25x Enchanted Sulphur (the 25 Sulphuric Coal), 3x Very Crude Gabagool,
      * 6x the cheapest of the 5 distillates, and 2x Inferno Fuel Block. All five distillates are checked
      * before selecting the cheapest one, unless {@code gabagoolOnly} asks for Crude Gabagool Distillate.
      */
