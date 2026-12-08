@@ -153,12 +153,24 @@ public class MinionIdentityRegistry {
         load();
 
         String canonical = null;
+        boolean upgradeBelongsElsewhere = false;
 
         // A permanent upgrade uuid is the strongest signal: prefer it over everything else.
         if (upgradeUuids != null) {
             for (String uuid : upgradeUuids) {
                 String known = aliases.get(uuidAlias(uuid));
-                if (known != null && !known.isEmpty()) { canonical = known; break; }
+                if (known != null && !known.isEmpty()) {
+                    // Aliases outlive the upgrade being in that minion, and upgrades are routinely
+                    // taken out of one minion and put into another. If the minion this uuid is
+                    // registered to stands somewhere else, this is a different minion reusing the
+                    // item, and must not take over the other minion's identity (and fuel state).
+                    if (standsElsewhere(known, armorStandKey)) {
+                        upgradeBelongsElsewhere = true;
+                    } else {
+                        canonical = known;
+                    }
+                    break;
+                }
             }
         }
 
@@ -169,6 +181,10 @@ public class MinionIdentityRegistry {
             String known = aliases.get(standAlias(armorStandKey));
             if (known != null && !known.isEmpty()) canonical = known;
         }
+
+        // The upgrades are registered to another minion and nothing else identifies this one,
+        // so keep tracking it by its own armor stand instead of merging the two.
+        if (canonical == null && upgradeBelongsElsewhere) return fallbackKey;
 
         // Brand new minion with a usable upgrade: mint a canonical key from its uuid.
         if (canonical == null && upgradeUuids != null && !upgradeUuids.isEmpty()) {
@@ -225,6 +241,17 @@ public class MinionIdentityRegistry {
         if (changed || saveFailed) save();
 
         return resolved;
+    }
+
+    /**
+     * True when {@code canonicalKey} is registered to an armor stand at a different block position
+     * than {@code armorStandKey}. Only the position is compared, as the equipment half of a stand
+     * key can differ between loads of the same minion (e.g. a head skin that hasn't rendered yet).
+     */
+    private static boolean standsElsewhere(String canonicalKey, String armorStandKey) {
+        if (armorStandKey == null || armorStandKey.isEmpty()) return false;
+        String blockPosition = blockPositionFor(canonicalKey);
+        return blockPosition != null && !blockPosition.equals(splitStandKey(armorStandKey)[0]);
     }
 
     /** Stores an alias, returning true when that actually changed anything. */
