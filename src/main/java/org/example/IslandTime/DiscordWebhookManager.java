@@ -81,7 +81,7 @@ public class DiscordWebhookManager {
         if (url == null || url.isEmpty()) return;
 
         String time = LocalDateTime.now().format(TIME_FORMATTER);
-        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.GOLD, "⚠️ Island Alert",
+        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.GOLD, "Off island " + DiscordAnsi.shortDuration(offIslandMs), "⚠️ Island Alert",
                 "You've been off your island for " + DiscordAnsi.value(formatDuration(offIslandMs)),
                 DiscordAnsi.timeLine(time));
         sendWebhook(url, message);
@@ -120,7 +120,7 @@ public class DiscordWebhookManager {
         if (url == null || url.isEmpty()) return;
 
         String time = LocalDateTime.now().format(TIME_FORMATTER);
-        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.RED, "⛽ Fuel Alert",
+        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.RED, "Fuel empty, " + minionCount + " minion" + (minionCount == 1 ? "" : "s"), "⛽ Fuel Alert",
                 "Your minion fuel has run out (" + DiscordAnsi.value(minionCount + " minion" + (minionCount == 1 ? "" : "s")) + ")",
                 "Time to refuel and/or empty sacks before selling.",
                 DiscordAnsi.timeLine(time));
@@ -133,7 +133,7 @@ public class DiscordWebhookManager {
         if (url == null || url.isEmpty()) return;
 
         String time = LocalDateTime.now().format(TIME_FORMATTER);
-        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.GOLD, "⛽ Fuel Reminder",
+        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.GOLD, "Fuel day up, " + DiscordAnsi.shortDuration(fuelRemainingMs) + " left", "⛽ Fuel Reminder",
                 "A day of fuel is up (" + DiscordAnsi.value(minionCount + " minion" + (minionCount == 1 ? "" : "s"))
                         + "), with " + DiscordAnsi.value(formatDuration(fuelRemainingMs)) + " of fuel left",
                 "Time to collect it.",
@@ -150,7 +150,7 @@ public class DiscordWebhookManager {
         if (url == null || url.isEmpty()) return;
 
         String time = LocalDateTime.now().format(TIME_FORMATTER);
-        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.GOLD, "🌱 Composter Warning",
+        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.GOLD, "Composter " + minutes + "m", "🌱 Composter Warning",
                 "Your composter will run out of " + DiscordAnsi.value(limitingResource) + " in about "
                         + DiscordAnsi.value(minutes + " minute" + (minutes == 1 ? "" : "s")),
                 DiscordAnsi.timeLine(time));
@@ -163,7 +163,7 @@ public class DiscordWebhookManager {
         if (url == null || url.isEmpty()) return;
 
         String time = LocalDateTime.now().format(TIME_FORMATTER);
-        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.RED, "🌱 Composter Empty",
+        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.RED, "Composter empty", "🌱 Composter Empty",
                 "Your composter has run out of " + DiscordAnsi.value(limitingResource),
                 "Refill it to keep composting",
                 DiscordAnsi.timeLine(time));
@@ -181,7 +181,7 @@ public class DiscordWebhookManager {
         String time = LocalDateTime.now().format(TIME_FORMATTER);
         int itemColor = rarityColor != null ? DiscordAnsi.readable(rarityColor) : DiscordAnsi.AQUA;
         int titleColor = rarityColor != null ? itemColor : DiscordAnsi.GREEN;
-        String message = DiscordAnsi.message(discordUserId, titleColor, "✨ Evolution!",
+        String message = DiscordAnsi.message(discordUserId, titleColor, "Evolved: " + itemName, "✨ Evolution!",
                 "Your " + DiscordAnsi.bold(itemColor, itemName) + " has evolved!",
                 DiscordAnsi.timeLine(time));
         sendWebhook(url, message);
@@ -198,7 +198,7 @@ public class DiscordWebhookManager {
         String time = LocalDateTime.now().format(TIME_FORMATTER);
         String restartType = (type == null || type.isEmpty()) ? "Unknown" : type;
         String warpOut = warpOutSeconds < 0 ? "Unknown" : formatWarpOutTime(warpOutSeconds);
-        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.RED, "🔄 Server Restart",
+        String message = DiscordAnsi.message(discordUserId, DiscordAnsi.RED, warpOutSeconds < 0 ? "Server restart" : "Restart " + (warpOutSeconds < 120 ? warpOutSeconds + "s" : DiscordAnsi.shortDuration(warpOutSeconds * 1000)), "🔄 Server Restart",
                 "The server is about to restart",
                 "Restart type: " + DiscordAnsi.value(restartType),
                 "Time to warp out: " + DiscordAnsi.bold(DiscordAnsi.GOLD, warpOut),

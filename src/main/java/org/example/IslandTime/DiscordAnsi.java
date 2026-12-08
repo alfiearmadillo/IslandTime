@@ -6,7 +6,8 @@ package org.example.islandtime;
  * <p>Discord only colors text inside a code block tagged {@code ansi}, and reads 24 bit colors
  * ({@code ESC[38;2;R;G;Bm}) with its newer code renderer. Older clients and the phone apps show the same
  * message uncolored, so the words always carry the meaning and color is only decoration. A mention inside a
- * code block does not ping, so the ping goes on its own line above the block.
+ * code block does not ping, so the ping goes above the block, followed by a short plain-text summary so
+ * notification popups (which show the raw message) start with something readable.
  */
 final class DiscordAnsi {
 
@@ -39,18 +40,34 @@ final class DiscordAnsi {
         return bold(AQUA, text);
     }
 
+    /** A duration as short as possible for a notification summary, e.g. "1d 2h", "1h 5m", "30m" or "45s". */
+    static String shortDuration(long ms) {
+        long seconds = Math.max(0, ms) / 1000;
+        long minutes = seconds / 60;
+        long hours = minutes / 60;
+        long days = hours / 24;
+        if (days > 0) return days + "d " + (hours % 24) + "h";
+        if (hours > 0) return hours + "h " + (minutes % 60) + "m";
+        if (minutes > 0) return minutes + "m";
+        return seconds + "s";
+    }
+
     static String timeLine(String time) {
         return color(DARK_GRAY, "Time: " + time);
     }
 
     /**
-     * An alert: the ping (if there is a user ID) on its own line, then a colored block with a bold title
-     * in the given color followed by the lines. Anything dynamic in the lines has to go through
+     * An alert: the ping (if there is a user ID) and a short plain-text summary such as "Composter 30m" on
+     * one line, then a colored block
+     * with a bold title in the given color followed by the lines. Anything dynamic in the lines has to go
+     * through
      * {@link #color}, {@link #bold} or {@link #value} (or {@link #clean}) first.
      */
-    static String message(String userId, int titleColor, String title, String... lines) {
+    static String message(String userId, int titleColor, String summary, String title, String... lines) {
         StringBuilder out = new StringBuilder();
-        if (userId != null && !userId.isBlank()) out.append("<@").append(userId.trim()).append(">\n");
+        // Phone notifications show the raw start of the message, so a short plain-text summary goes before the block
+        if (userId != null && !userId.isBlank()) out.append("<@").append(userId.trim()).append("> ");
+        out.append(clean(summary)).append('\n');
         out.append("```ansi\n").append(bold(titleColor, title));
         for (String line : lines) out.append('\n').append(line);
         return out.append("\n```").toString();

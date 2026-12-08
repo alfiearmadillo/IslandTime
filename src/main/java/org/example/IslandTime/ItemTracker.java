@@ -230,12 +230,12 @@ public class ItemTracker {
         long timeSince = now - lastIncrementTime;
         String item = DiscordAnsi.value(trackedItemName);
         if (!hasAlerted && timeSince >= trackedAlertSpeed.firstAlertMs) {
-            sendAlert("⚠️ Item Missing",
+            sendAlert("Item missing " + DiscordAnsi.shortDuration(timeSince), "⚠️ Item Missing",
                     "Your tracked item (" + item + ") is not in your inventory!");
             hasAlerted    = true;
             lastAlertTime = now;
         } else if (hasAlerted && (now - lastAlertTime) >= trackedAlertSpeed.repeatAlertMs) {
-            sendAlert("⚠️ Item Still Missing",
+            sendAlert("Item still missing " + DiscordAnsi.shortDuration(timeSince), "⚠️ Item Still Missing",
                     "Your tracked item (" + item + ") is still not in your inventory!",
                     "Time missing: " + DiscordAnsi.value(formatDuration(timeSince)));
             lastAlertTime = now;
@@ -247,25 +247,25 @@ public class ItemTracker {
         long timeSince = now - lastIncrementTime;
         String item = DiscordAnsi.value(trackedItemName);
         if (!hasAlerted && timeSince >= trackedAlertSpeed.firstAlertMs) {
-            sendAlert("⚠️ Stats Not Increasing",
+            sendAlert("Stats stalled " + DiscordAnsi.shortDuration(timeSince), "⚠️ Stats Not Increasing",
                     "Your tracked item (" + item + ") stats haven't increased in "
                             + DiscordAnsi.value(formatDuration(timeSince)) + "!");
             hasAlerted    = true;
             lastAlertTime = now;
         } else if (hasAlerted && (now - lastAlertTime) >= trackedAlertSpeed.repeatAlertMs) {
-            sendAlert("⚠️ Stats Still Not Increasing",
+            sendAlert("Stats still stalled " + DiscordAnsi.shortDuration(timeSince), "⚠️ Stats Still Not Increasing",
                     "Your tracked item (" + item + ") stats still haven't increased!",
                     "Time without increase: " + DiscordAnsi.value(formatDuration(timeSince)));
             lastAlertTime = now;
         }
     }
 
-    private static void sendAlert(String title, String... lines) {
+    private static void sendAlert(String summary, String title, String... lines) {
         String time = LocalDateTime.now().format(TIME_FORMATTER);
         String[] all = java.util.Arrays.copyOf(lines, lines.length + 1);
         all[lines.length] = DiscordAnsi.timeLine(time);
         DiscordWebhookManager.sendCustomMessage(
-                DiscordAnsi.message(DiscordWebhookManager.getDiscordUserId(), DiscordAnsi.GOLD, title, all));
+                DiscordAnsi.message(DiscordWebhookManager.getDiscordUserId(), DiscordAnsi.GOLD, summary, title, all));
     }
 
     private static String formatDuration(long millis) {
