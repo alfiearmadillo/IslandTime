@@ -64,7 +64,7 @@ public class FuelExpiredAlertTracker {
     /** The most minions any fuel-day of the current stack had, for the "all fuel expired" alert. */
     private static int     stackMinionCount  = 0;
 
-    /** An alert was held back because fuel was still queued; {@link #onAllFuelExpired()} sends it. */
+    /** The "fuel has run out" alert is waiting for the fuel still queued to finish; {@link #onAllFuelExpired()} sends it. */
     private static boolean alertHeldBack     = false;
 
     public static AlertSpeed getAlertSpeed() { return fuelExpiredAlertSpeed; }
@@ -121,6 +121,12 @@ public class FuelExpiredAlertTracker {
             minionCount = stackMinionCount;
         } else if (moreFuelQueued) {
             DiscordWebhookManager.sendFuelReminder(minionCount, fuelRemainingMs);
+            // The fuel left (e.g. a minion fueled after the others) still has to run out, and that
+            // needs its own "fuel has run out" alert, sent by onAllFuelExpired()
+            int previousCount = stackMinionCount;
+            stackMinionCount = Math.max(stackMinionCount, minionCount);
+            alertHeldBack = true;
+            if (!wasHeldBack || stackMinionCount != previousCount) save();
             return;
         }
         stackMinionCount = 0;
