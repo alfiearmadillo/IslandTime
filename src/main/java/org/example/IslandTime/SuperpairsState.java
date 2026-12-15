@@ -71,6 +71,7 @@ public final class SuperpairsState {
     public record Unseen(int tiles, int partners, int powerups, int unknownPairs) {}
 
     public static final double NO_XP = -1;
+    private static final String INSTANT_FIND = "Instant Find";
     // The power-ups of a board (extra clicks, instant find, ...) are single tiles with no partner
     private static final int POWERUPS_PER_BOARD = 2;
 
@@ -80,6 +81,8 @@ public final class SuperpairsState {
     private int unseenTiles;
     // Face-up cards that are not in a collected pair: the one or two turned over in the current attempt
     private final List<Integer> pendingSlots = new ArrayList<>();
+    private boolean selectionActive;
+    private boolean instantFindHint;
     // Rewards with a card known but its twin not: that twin is among the unseen tiles
     private int unmatchedSingles;
     // True from the second reading in a row with no clicks left. That skips the reveal of every leftover
@@ -92,16 +95,47 @@ public final class SuperpairsState {
         lastClickedSlot = -1;
         unseenTiles = 0;
         pendingSlots.clear();
+        selectionActive = false;
+        instantFindHint = false;
         unmatchedSingles = 0;
         frozen = false;
     }
 
     /**
      * The slot of the card that has been turned over and is waiting for a second one to be matched with, or -1
-     * when there isn't exactly one such card (none turned over, or both already are).
+     * when there isn't one. Once a card is selected it stays selected for as long as it is the only card turned
+     * over, whatever else is clicked in between: a power-up is no card to match with, so clicking one leaves the
+     * selection as it was.
      */
-    public int selectedSlot() {
-        return pendingSlots.size() == 1 ? pendingSlots.get(0) : -1;
+    public int selectionLineSlot() {
+        return selectionActive && pendingSlots.size() == 1 ? pendingSlots.get(0) : -1;
+    }
+
+    /**
+     * The slot of the Instant Find power-up while it is waiting for the tile it is to reveal, or -1. That is
+     * the state the board's hints say (the tiles read "Next button is instantly rewarded!"), and the power-up
+     * is the one clicked last, if there are more than one turned over.
+     */
+    public int instantFindLineSlot() {
+        if (!instantFindHint) return -1;
+        int found = -1;
+        for (Found powerup : found(FoundType.POWERUP)) {
+            if (!INSTANT_FIND.equalsIgnoreCase(powerup.item().reward())) continue;
+            if (powerup.item().slot() == lastClickedSlot) return lastClickedSlot;
+            if (found < 0) found = powerup.item().slot();
+        }
+        return found;
+    }
+
+    /**
+     * Feeds what the face-down tiles say. Turning a first card over renames them "Click a second button!", which
+     * is what starts a selection; that is only trusted together with exactly one card turned over, because the
+     * board is rewritten one slot at a time and the tiles are in between names for a moment after every click.
+     */
+    public void updateHints(boolean secondClickHint, boolean instantFindHint) {
+        this.instantFindHint = instantFindHint;
+        if (pendingSlots.size() != 1) selectionActive = false;
+        else if (secondClickHint) selectionActive = true;
     }
 
     public void onSlotClicked(int slot) {

@@ -43,13 +43,13 @@ final class SuperpairsTracker {
     private static final Pattern ULTRA_RARE = Pattern.compile("XX ULTRA-RARE BOOK! XX");
     private static final Pattern XP_NAME = Pattern.compile("(\\d+(?:\\.\\d+)?)k Enchanting Exp");
     private static final String SECOND_CLICK_HINT = "Click a second button";
+    private static final String INSTANT_FIND_HINT = "instantly rewarded";
 
     private static final SuperpairsState state = new SuperpairsState();
     private static final Map<Integer, ItemStack> uncoveredStacks = new HashMap<>();
     private static SuperpairsState.Tier tier;
     private static boolean ultraRareAnnounced;
     private static int remainingClicks = -1;
-    private static boolean secondClickState;
 
     private SuperpairsTracker() {}
 
@@ -65,7 +65,6 @@ final class SuperpairsTracker {
         tier = null;
         ultraRareAnnounced = false;
         remainingClicks = -1;
-        secondClickState = false;
     }
 
     static void onSlotClicked(int slot) {
@@ -106,15 +105,17 @@ final class SuperpairsTracker {
         String clicksName = ExperimentsSolver.plainName(menu.getSlot(CLICKS_SLOT).getItem());
         Matcher clicks = REMAINING_CLICKS.matcher(clicksName);
         remainingClicks = clicks.find() ? Integer.parseInt(clicks.group(1)) : -1;
-        // The face-down tiles are renamed "Click a second button!" while a first one is turned over
-        secondClickState = false;
+        // The face-down tiles are renamed while a first card is turned over, and again while Instant Find is waiting
+        boolean secondClickHint = false;
+        boolean instantFindHint = false;
         for (int slot : tier.slots()) {
-            if (slot < chestSlots && ExperimentsSolver.plainName(menu.getSlot(slot).getItem()).contains(SECOND_CLICK_HINT)) {
-                secondClickState = true;
-                break;
-            }
+            if (slot >= chestSlots) continue;
+            String name = ExperimentsSolver.plainName(menu.getSlot(slot).getItem());
+            if (name.contains(SECOND_CLICK_HINT)) secondClickHint = true;
+            if (name.contains(INSTANT_FIND_HINT)) instantFindHint = true;
         }
         state.observe(remainingClicks, cards);
+        state.updateHints(secondClickHint, instantFindHint);
         if (logging) {
             ExperimentLog.solver("SUPERPAIRS clicksItem=\"" + clicksName + "\" faceUp={" + faceUp + "} faceDown=" + faceDownNames
                     + " | " + state.debug());
@@ -214,20 +215,22 @@ final class SuperpairsTracker {
     }
 
     /**
-     * While one card is turned over and waiting to be matched, draws a line from it to the mouse, so it is
-     * plain whether the next click is a first card or the one to match with the one already turned over.
-     * Only drawn when the board says so as well as the cards: the tiles are renamed while a first one is
-     * turned over, and the board is rewritten one slot at a time, so a half-updated board draws nothing.
+     * Draws a line to the mouse from whatever is waiting for the next click to go with it: a card that has been
+     * turned over and is to be matched, and the Instant Find power-up that is to reveal the next tile. So it is
+     * plain whether the next click is a first card, or the one to go with what is already selected. Only drawn
+     * when the board says so as well as the cards: the tiles are renamed while something is selected, and the
+     * board is rewritten one slot at a time, so a half-updated board draws nothing.
      */
     private static void drawSelectionLine(GuiGraphicsExtractor context, AbstractContainerMenu menu, int chestSlots,
                                           int leftPos, int topPos, int mouseX, int mouseY,
                                           IslandTimeConfig.Experiments config) {
-        if (!secondClickState || remainingClicks == 0) return;
-        int selected = state.selectedSlot();
-        if (selected < 0 || selected >= chestSlots) return;
-        Slot slot = menu.getSlot(selected);
-        ScreenLines.draw(context, leftPos + slot.x + 8, topPos + slot.y + 8, mouseX, mouseY,
-                ExperimentsSolver.argb(config.selectionLineColor, SELECTION_LINE_ALPHA), 2);
+        if (remainingClicks == 0) return;
+        int color = ExperimentsSolver.argb(config.selectionLineColor, SELECTION_LINE_ALPHA);
+        for (int selected : new int[]{state.selectionLineSlot(), state.instantFindLineSlot()}) {
+            if (selected < 0 || selected >= chestSlots) continue;
+            Slot slot = menu.getSlot(selected);
+            ScreenLines.draw(context, leftPos + slot.x + 8, topPos + slot.y + 8, mouseX, mouseY, color, 2);
+        }
     }
 
     private static void highlightCards(GuiGraphicsExtractor context, AbstractContainerMenu menu, int chestSlots,
