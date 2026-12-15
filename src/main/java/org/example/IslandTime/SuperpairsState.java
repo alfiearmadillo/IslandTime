@@ -108,7 +108,7 @@ public final class SuperpairsState {
      * selection as it was.
      */
     public int selectionLineSlot() {
-        return selectionActive && pendingSlots.size() == 1 ? pendingSlots.get(0) : -1;
+        return selectionActive && !instantFindHint && pendingSlots.size() == 1 ? pendingSlots.get(0) : -1;
     }
 
     /**
@@ -134,8 +134,12 @@ public final class SuperpairsState {
      */
     public void updateHints(boolean secondClickHint, boolean instantFindHint) {
         this.instantFindHint = instantFindHint;
-        if (pendingSlots.size() != 1) selectionActive = false;
-        else if (secondClickHint) selectionActive = true;
+        if (pendingSlots.size() != 1 || instantFindHint) {
+            // Instant Find waiting for a tile means a card turned over before it is no longer waiting for a match
+            selectionActive = false;
+        } else if (secondClickHint) {
+            selectionActive = true;
+        }
     }
 
     public void onSlotClicked(int slot) {

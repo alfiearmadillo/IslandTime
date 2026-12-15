@@ -1513,7 +1513,7 @@ public class IslandTimeConfig extends Config {
 
         @ConfigAccordionId(id = 5)
         @Expose
-        @ConfigOption(name = "Selection Line", desc = "In Superpairs, draw a line from what is waiting for your next click to your mouse: a card you have turned over (so it is clear whether your next click is a first card or the one to match with it), or an Instant Find diamond waiting for the tile to reveal. Other power-ups draw no line, and clicking one leaves a line that is already there")
+        @ConfigOption(name = "Selection Line", desc = "In Superpairs, draw a line from what is waiting for your next click to your mouse: a card you have turned over (so it is clear whether your next click is a first card or the one to match with it), or an Instant Find diamond waiting for the tile to reveal. Other power-ups draw no line, and clicking one leaves a line that is already there. Clicking the diamond while a card is selected drops that card's line: the diamond is the one waiting then")
         @ConfigEditorBoolean
         public boolean selectionLine = true;
 
