@@ -149,6 +149,13 @@ public final class ChronomatronState {
         return sequence.size();
     }
 
+    /** Rounds the player has finished: the current one counts once every note of it has been clicked. */
+    public int completedRounds() {
+        if (round <= 0) return 0;
+        boolean finished = phase == AddonPhase.REPLICATE && !sequence.isEmpty() && progress >= sequence.size();
+        return finished ? round : round - 1;
+    }
+
     public int notesRead() {
         return reading.size();
     }

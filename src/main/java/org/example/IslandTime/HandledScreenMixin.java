@@ -122,10 +122,11 @@ public class HandledScreenMixin {
                                                      int mouseX, int mouseY,
                                                      CallbackInfo ci) {
         MinionFuelTracker.renderFuelSyncBar(context, (AbstractContainerScreen<?>) (Object) this, leftPos, topPos);
-        ExperimentsSolver.render(context, (AbstractContainerScreen<?>) (Object) this, leftPos, topPos);
+        ExperimentsSolver.render(context, (AbstractContainerScreen<?>) (Object) this, leftPos, topPos, mouseX, mouseY);
         islandtime$updateOverlays(context, mouseX, mouseY);
 
-        if (FavouriteGuiViewer.isActive() || BackpackHoverHandler.hasBackpackHovered()) {
+        if (FavouriteGuiViewer.isActive() || BackpackHoverHandler.hasBackpackHovered()
+                || ExperimentsSolver.hidesTooltips((AbstractContainerScreen<?>) (Object) this)) {
             ci.cancel();
         }
     }

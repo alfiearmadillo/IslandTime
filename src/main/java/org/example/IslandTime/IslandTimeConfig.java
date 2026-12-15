@@ -1397,6 +1397,56 @@ public class IslandTimeConfig extends Config {
         @ConfigOption(name = "Max Clicks Alert", desc = "Play a sound and send a chat message when a Chronomatron or Ultrasequencer round has reached the most extra Superpairs clicks the add-on can give. How many rounds that takes is read from the add-on's stakes screen")
         @ConfigEditorBoolean
         public boolean maxSequenceAlert = true;
+
+        @Expose
+        @ConfigOption(name = "Chronomatron Complete At", desc = "Tint the whole Chronomatron screen once you have finished this many rounds, to tell you it is time to stop. 0 turns it off")
+        @ConfigEditorSlider(minValue = 0, maxValue = 49, minStep = 1)
+        public int chronomatronCompleteRounds = 12;
+
+        @Expose
+        @ConfigOption(name = "Ultrasequencer Complete At", desc = "Tint the whole Ultrasequencer screen once you have finished this many rounds, to tell you it is time to stop. 0 turns it off")
+        @ConfigEditorSlider(minValue = 0, maxValue = 20, minStep = 1)
+        public int ultrasequencerCompleteRounds = 9;
+
+        @Expose
+        @ConfigOption(name = "Complete Color", desc = "Color of the tint that shows a Chronomatron or Ultrasequencer game has reached its target")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int completeColor = 5;
+
+        @Expose
+        @ConfigOption(name = "Path Line", desc = "Draw a line from the slot to click next to the one after it in Chronomatron and Ultrasequencer. Where a color covers several slots, the closest two are joined")
+        @ConfigEditorBoolean
+        public boolean pathLine = true;
+
+        @Expose
+        @ConfigOption(name = "Cursor Line", desc = "Draw a line from your mouse cursor to the slot to click next in Chronomatron and Ultrasequencer")
+        @ConfigEditorBoolean
+        public boolean cursorLine = true;
+
+        @Expose
+        @ConfigOption(name = "Hide Tooltips In Chronomatron", desc = "Don't show item tooltips while the Chronomatron screen is open")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsChronomatron = false;
+
+        @Expose
+        @ConfigOption(name = "Hide Tooltips In Ultrasequencer", desc = "Don't show item tooltips while the Ultrasequencer screen is open")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsUltrasequencer = false;
+
+        @Expose
+        @ConfigOption(name = "Hide Tooltips In Superpairs", desc = "Don't show item tooltips while the Superpairs screen is open")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsSuperpairs = false;
+
+        @Expose
+        @ConfigOption(name = "XP Numbers", desc = "Write the Enchanting XP of each XP card in Superpairs on the card, like \"134k\", so you don't have to hover it")
+        @ConfigEditorBoolean
+        public boolean xpOverlay = true;
+
+        @Expose
+        @ConfigOption(name = "Highlight Best XP Only", desc = "In Superpairs, once no unknown pairs are left, only highlight the known XP pair worth the most, and any single XP card worth more than it (its partner could be a better pair). Other rewards keep their highlight")
+        @ConfigEditorBoolean
+        public boolean highlightBestOnly = true;
     }
 
     public static class CritterSafari {

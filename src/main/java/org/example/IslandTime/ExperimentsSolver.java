@@ -55,6 +55,9 @@ public final class ExperimentsSolver {
             0x55FF55, 0xFFFF55, 0xFF5555, 0x5555FF, 0xFF55FF, 0x55FFFF, 0xFFFFFF, 0xFFAA00};
     private static final int NEXT_ALPHA = 0xA0;
     private static final int SECOND_ALPHA = 0x70;
+    private static final int COMPLETE_ALPHA = 0x60;
+    private static final int LINE_ALPHA = 0xE0;
+    private static final int CURSOR_LINE_ALPHA = 0x90;
 
     private enum Game { NONE, CHRONOMATRON, ULTRASEQUENCER, SUPERPAIRS }
 
@@ -252,7 +255,8 @@ public final class ExperimentsSolver {
     // -------------------------------------------------------------------------
 
     /** Draws the highlights and the status line over the open add-on screen. */
-    public static void render(GuiGraphicsExtractor context, AbstractContainerScreen<?> screen, int leftPos, int topPos) {
+    public static void render(GuiGraphicsExtractor context, AbstractContainerScreen<?> screen, int leftPos, int topPos,
+                              int mouseX, int mouseY) {
         AbstractContainerMenu menu = screen.getMenu();
         if (game == Game.NONE || menu == null || menu != trackedMenu) return;
         IslandTimeConfig config = ConfigManager.getConfig();
@@ -264,9 +268,18 @@ public final class ExperimentsSolver {
         }
 
         int chestSlots = menu.slots.size() - PLAYER_INVENTORY_SLOTS;
-        int nextColor = argb(config.experiments.nextColor, NEXT_ALPHA);
-        int secondColor = argb(config.experiments.secondColor, SECOND_ALPHA);
+        IslandTimeConfig.Experiments settings = config.experiments;
+        int nextColor = argb(settings.nextColor, NEXT_ALPHA);
+        int secondColor = argb(settings.secondColor, SECOND_ALPHA);
 
+        boolean complete = isComplete(settings);
+        if (complete) {
+            int tint = argb(settings.completeColor, COMPLETE_ALPHA);
+            for (int i = 0; i < chestSlots; i++) highlight(context, menu.getSlot(i), leftPos, topPos, tint);
+        }
+
+        List<Slot> nextSlots = new ArrayList<>();
+        List<Slot> secondSlots = new ArrayList<>();
         if (game == Game.CHRONOMATRON) {
             String next = chronomatron.next();
             String second = chronomatron.afterNext();
@@ -275,21 +288,94 @@ public final class ExperimentsSolver {
                     if (i == ROUND_SLOT || i == STATUS_SLOT) continue;
                     String colour = padColour(menu.getSlot(i).getItem());
                     if (colour == null) continue;
-                    if (colour.equals(next)) highlight(context, menu.getSlot(i), leftPos, topPos, nextColor);
-                    else if (colour.equals(second)) highlight(context, menu.getSlot(i), leftPos, topPos, secondColor);
+                    if (colour.equals(next)) nextSlots.add(menu.getSlot(i));
+                    else if (colour.equals(second)) secondSlots.add(menu.getSlot(i));
                 }
             }
         } else {
             int next = ultrasequencer.nextSlot();
             int second = ultrasequencer.afterNextSlot();
-            if (second >= 0 && second < chestSlots) highlight(context, menu.getSlot(second), leftPos, topPos, secondColor);
-            if (next >= 0 && next < chestSlots) highlight(context, menu.getSlot(next), leftPos, topPos, nextColor);
+            if (second >= 0 && second < chestSlots) secondSlots.add(menu.getSlot(second));
+            if (next >= 0 && next < chestSlots) nextSlots.add(menu.getSlot(next));
+        }
+        for (Slot slot : secondSlots) highlight(context, slot, leftPos, topPos, secondColor);
+        for (Slot slot : nextSlots) highlight(context, slot, leftPos, topPos, nextColor);
+
+        // Lines go on top of the highlights. A colour can cover several slots, so the closest pair is joined
+        if (settings.pathLine && !nextSlots.isEmpty() && !secondSlots.isEmpty()) {
+            float[] ends = closestPair(nextSlots, secondSlots, leftPos, topPos);
+            ScreenLines.draw(context, ends[0], ends[1], ends[2], ends[3], argb(settings.nextColor, LINE_ALPHA), 2);
+        }
+        if (settings.cursorLine && !nextSlots.isEmpty()) {
+            float[] target = closestTo(nextSlots, mouseX, mouseY, leftPos, topPos);
+            ScreenLines.draw(context, mouseX, mouseY, target[0], target[1], argb(settings.nextColor, CURSOR_LINE_ALPHA), 1);
         }
 
-        if (config.experiments.showStatus) {
+        if (settings.showStatus) {
             Minecraft client = Minecraft.getInstance();
-            context.text(client.font, statusLine(), leftPos, topPos - 11, 0xFFFFFFFF, true);
+            context.text(client.font, statusLine() + (complete ? ", target reached" : ""), leftPos, topPos - 11, 0xFFFFFFFF, true);
         }
+    }
+
+    /** True once the player has finished as many rounds as they asked to stop at. */
+    private static boolean isComplete(IslandTimeConfig.Experiments settings) {
+        if (game == Game.CHRONOMATRON) {
+            return settings.chronomatronCompleteRounds > 0
+                    && chronomatron.completedRounds() >= settings.chronomatronCompleteRounds;
+        }
+        return settings.ultrasequencerCompleteRounds > 0
+                && ultrasequencer.completedRounds() >= settings.ultrasequencerCompleteRounds;
+    }
+
+    /**
+     * Whether the tooltips should be left out over the open screen, as the player chose for each game.
+     */
+    public static boolean hidesTooltips(AbstractContainerScreen<?> screen) {
+        if (game == Game.NONE || screen.getMenu() != trackedMenu) return false;
+        IslandTimeConfig config = ConfigManager.getConfig();
+        if (config == null || !config.experiments.enabled) return false;
+        return switch (game) {
+            case CHRONOMATRON -> config.experiments.hideTooltipsChronomatron;
+            case ULTRASEQUENCER -> config.experiments.hideTooltipsUltrasequencer;
+            case SUPERPAIRS -> config.experiments.hideTooltipsSuperpairs;
+            case NONE -> false;
+        };
+    }
+
+    /** The centres, as {fromX, fromY, toX, toY}, of the closest pair of slots between the two lists. */
+    private static float[] closestPair(List<Slot> firsts, List<Slot> seconds, int leftPos, int topPos) {
+        float[] best = null;
+        float bestDistance = Float.MAX_VALUE;
+        for (Slot first : firsts) {
+            float fx = leftPos + first.x + 8;
+            float fy = topPos + first.y + 8;
+            for (Slot second : seconds) {
+                float sx = leftPos + second.x + 8;
+                float sy = topPos + second.y + 8;
+                float distance = (fx - sx) * (fx - sx) + (fy - sy) * (fy - sy);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = new float[]{fx, fy, sx, sy};
+                }
+            }
+        }
+        return best;
+    }
+
+    /** The centre, as {x, y}, of the slot closest to the point. */
+    private static float[] closestTo(List<Slot> slots, float px, float py, int leftPos, int topPos) {
+        float[] best = null;
+        float bestDistance = Float.MAX_VALUE;
+        for (Slot slot : slots) {
+            float cx = leftPos + slot.x + 8;
+            float cy = topPos + slot.y + 8;
+            float distance = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = new float[]{cx, cy};
+            }
+        }
+        return best;
     }
 
     private static void highlight(GuiGraphicsExtractor context, Slot slot, int leftPos, int topPos, int color) {

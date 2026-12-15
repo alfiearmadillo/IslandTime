@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -54,17 +56,31 @@ public final class SuperpairsState {
 
     public enum FoundType { NORMAL, POWERUP, MATCH, PAIR }
 
-    /** What one board slot currently shows. {@code variant} tells apart items that share a name. */
-    public record Card(boolean hidden, boolean powerup, String reward, String variant) {}
+    /**
+     * What one board slot currently shows. {@code variant} tells apart items that share a name, and
+     * {@code xp} is the Enchanting XP in thousands of an XP card, or {@link #NO_XP}.
+     */
+    public record Card(boolean hidden, boolean powerup, String reward, String variant, double xp) {}
 
-    public record Item(int slot, String reward, String variant) {}
+    public record Item(int slot, String reward, String variant, double xp) {}
 
     /** A single card ({@code item}) or two ({@code first} and {@code second}). */
     public record Found(Item item, Item first, Item second) {}
 
+    /** How the tiles that have never been seen are accounted for. */
+    public record Unseen(int tiles, int partners, int powerups, int unknownPairs) {}
+
+    public static final double NO_XP = -1;
+    // The power-ups of a board (extra clicks, instant find, ...) are single tiles with no partner
+    private static final int POWERUPS_PER_BOARD = 2;
+
     private final Map<Integer, Card> uncovered = new HashMap<>();
     private Map<FoundType, List<Found>> data = new EnumMap<>(FoundType.class);
     private int lastClickedSlot = -1;
+    private int unseenTiles;
+    // Face-up cards that are not part of a collected pair and whose partner is not a face-down card seen
+    // earlier: they are about to become single cards, and their partner is among the unseen tiles
+    private int pendingSingles;
     // True from the second reading in a row with no clicks left. That skips the reveal of every leftover
     // card when the game ends, while the genuine last click is still processed.
     private boolean frozen;
@@ -73,6 +89,8 @@ public final class SuperpairsState {
         uncovered.clear();
         data = new EnumMap<>(FoundType.class);
         lastClickedSlot = -1;
+        unseenTiles = 0;
+        pendingSingles = 0;
         frozen = false;
     }
 
@@ -140,11 +158,27 @@ public final class SuperpairsState {
         }
         List<Found> matches = new ArrayList<>();
         List<Found> normals = new ArrayList<>();
+        Set<String> rememberedKeys = new HashSet<>();
         for (List<Item> group : groupByReward(rememberedHidden)) {
+            rememberedKeys.add(keyOf(group.get(0)));
             for (int i = 0; i < group.size(); i += 2) {
                 if (i + 1 < group.size()) matches.add(new Found(null, group.get(i), group.get(i + 1)));
                 else normals.add(new Found(group.get(i), null, null));
             }
+        }
+
+        unseenTiles = 0;
+        for (int slot : hiddenSlots) {
+            if (!uncovered.containsKey(slot)) unseenTiles++;
+        }
+        Set<Integer> pairedSlots = new HashSet<>();
+        for (Found pair : pairs) {
+            pairedSlots.add(pair.first().slot());
+            pairedSlots.add(pair.second().slot());
+        }
+        pendingSingles = 0;
+        for (Item card : revealedCards) {
+            if (!pairedSlots.contains(card.slot()) && !rememberedKeys.contains(keyOf(card))) pendingSingles++;
         }
 
         Map<FoundType, List<Found>> newData = new EnumMap<>(FoundType.class);
@@ -162,15 +196,67 @@ public final class SuperpairsState {
     }
 
     private static Item toItem(int slot, Card card) {
-        return new Item(slot, card.reward(), card.variant());
+        return new Item(slot, card.reward(), card.variant(), card.xp());
+    }
+
+    private static String keyOf(Item item) {
+        return item.reward() + "\u0000" + item.variant();
     }
 
     private static Collection<List<Item>> groupByReward(List<Item> items) {
         Map<String, List<Item>> groups = new LinkedHashMap<>();
         for (Item item : items) {
-            groups.computeIfAbsent(item.reward() + "\u0000" + item.variant(), key -> new ArrayList<>()).add(item);
+            groups.computeIfAbsent(keyOf(item), key -> new ArrayList<>()).add(item);
         }
         return groups.values();
+    }
+
+    // -------------------------------------------------------------------------
+    // What is still to be found
+    // -------------------------------------------------------------------------
+
+    /**
+     * How the tiles never seen are accounted for. Each single card has its partner among them, and the
+     * power-ups that haven't shown up are too; whatever is left over is made of pairs nothing is known
+     * about. With no such pairs left there is nothing new to find by turning more tiles over.
+     */
+    public Unseen unseen() {
+        int singles = found(FoundType.NORMAL).size() + pendingSingles;
+        int partners = Math.min(singles, unseenTiles);
+        int free = unseenTiles - partners;
+        int powerups = Math.min(Math.max(0, POWERUPS_PER_BOARD - found(FoundType.POWERUP).size()), free);
+        return new Unseen(unseenTiles, partners, powerups, (free - powerups) / 2);
+    }
+
+    /**
+     * The slots of the XP cards worth going for, once no unknown pairs are left: the known matching pair
+     * worth the most XP, and any single card worth more than it, since its partner could be a better pair.
+     * Without a known pair, the single cards worth the most. Null while unknown pairs remain, since a
+     * better pair could still turn up.
+     */
+    public Set<Integer> bestXpSlots() {
+        if (unseen().unknownPairs() > 0) return null;
+
+        double bestMatch = NO_XP;
+        for (Found match : found(FoundType.MATCH)) bestMatch = Math.max(bestMatch, match.first().xp());
+        double bestSingle = NO_XP;
+        for (Found single : found(FoundType.NORMAL)) bestSingle = Math.max(bestSingle, single.item().xp());
+
+        Set<Integer> slots = new HashSet<>();
+        if (bestMatch > NO_XP) {
+            for (Found match : found(FoundType.MATCH)) {
+                if (match.first().xp() == bestMatch) {
+                    slots.add(match.first().slot());
+                    slots.add(match.second().slot());
+                }
+            }
+        }
+        for (Found single : found(FoundType.NORMAL)) {
+            double xp = single.item().xp();
+            boolean worthIt = bestMatch > NO_XP ? xp > bestMatch : xp > NO_XP && xp == bestSingle;
+            if (worthIt) slots.add(single.item().slot());
+        }
+        return slots;
     }
 
     // -------------------------------------------------------------------------
@@ -203,6 +289,17 @@ public final class SuperpairsState {
         for (Found powerup : powerups) powerupRewards.add("§9" + powerup.item().reward());
         addSection(lines, "§bPowerUp", powerupRewards);
         addSection(lines, "§4Not Collected", notCollected);
+
+        Unseen unseen = unseen();
+        if (unseen.tiles() > 0) {
+            List<String> accounted = new ArrayList<>();
+            if (unseen.partners() > 0) accounted.add("§ePartners of seen cards - " + unseen.partners());
+            if (unseen.powerups() > 0) accounted.add("§9Power-ups - " + unseen.powerups());
+            accounted.add(unseen.unknownPairs() > 0
+                    ? "§cUnknown pairs - " + unseen.unknownPairs()
+                    : "§aNo unknown pairs left");
+            addSection(lines, "§7Unseen Tiles - " + unseen.tiles(), accounted);
+        }
         return lines;
     }
 

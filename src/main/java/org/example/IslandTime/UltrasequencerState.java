@@ -128,6 +128,17 @@ public final class UltrasequencerState {
         return order.length;
     }
 
+    /**
+     * Rounds the player has finished: the current one counts once every step of it has been clicked. The round
+     * is the one the game states, or else how long the sequence is.
+     */
+    public int completedRounds() {
+        int current = round > 0 ? round : (order.length > 0 ? order.length : reading.size());
+        if (current <= 0) return 0;
+        boolean finished = phase == AddonPhase.REPLICATE && order.length > 0 && nextStep() < 0;
+        return finished ? current : current - 1;
+    }
+
     public int progress() {
         int step = nextStep();
         return step < 0 ? order.length : step;

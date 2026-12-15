@@ -10,7 +10,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-
+import org.joml.Matrix3x2fStack;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -31,6 +31,7 @@ final class SuperpairsTracker {
     private static final int SUMMARY_GAP = 6;
     private static final int CHEST_WIDTH = 176;
     private static final int HIGHLIGHT_ALPHA = 0x90;
+    private static final float XP_TEXT_SCALE = 0.6f;
 
     private static final Pattern TITLE = Pattern.compile("Superpairs \\((.+)\\)");
     private static final Pattern REMAINING_CLICKS = Pattern.compile("Remaining Clicks:\\s*(\\d+)");
@@ -39,6 +40,7 @@ final class SuperpairsTracker {
             "\\?|(?:Click a(?: seco)?n[dy]|Next) button(?: is instantly rewarded)?!?");
     private static final Pattern POWERUP_LORE = Pattern.compile("(?i).*powerup.*");
     private static final Pattern ULTRA_RARE = Pattern.compile("XX ULTRA-RARE BOOK! XX");
+    private static final Pattern XP_NAME = Pattern.compile("(\\d+(?:\\.\\d+)?)k Enchanting Exp");
 
     private static final SuperpairsState state = new SuperpairsState();
     private static final Map<Integer, ItemStack> uncoveredStacks = new HashMap<>();
@@ -83,7 +85,7 @@ final class SuperpairsTracker {
             String name = ExperimentsSolver.plainName(stack);
             boolean hidden = isFaceDown(name);
             cards.put(slot, new SuperpairsState.Card(hidden, !hidden && isPowerup(stack),
-                    hidden ? "" : rewardOf(stack, name), ExperimentsSolver.itemPath(stack)));
+                    hidden ? "" : rewardOf(stack, name), ExperimentsSolver.itemPath(stack), hidden ? SuperpairsState.NO_XP : xpOf(stack)));
             if (!hidden) stacks.put(slot, stack);
         }
 
@@ -99,6 +101,13 @@ final class SuperpairsTracker {
 
     private static boolean isFaceDown(String name) {
         return FACE_DOWN.matcher(name).matches();
+    }
+
+    /** The Enchanting XP, in thousands, of an XP card (a dye named like "134k Enchanting Exp"), or NO_XP. */
+    private static double xpOf(ItemStack stack) {
+        if (!ExperimentsSolver.itemPath(stack).endsWith("_dye")) return SuperpairsState.NO_XP;
+        Matcher matcher = XP_NAME.matcher(ExperimentsSolver.plainName(stack));
+        return matcher.matches() ? Double.parseDouble(matcher.group(1)) : SuperpairsState.NO_XP;
     }
 
     private static List<String> loreOf(ItemStack stack) {
@@ -154,8 +163,10 @@ final class SuperpairsTracker {
         if (tier == null) return;
         int chestSlots = menu.slots.size() - 36;
 
-        if (config.highlightPairs) highlightCards(context, menu, chestSlots, leftPos, topPos, config);
+        // Items first, so that the highlights and the XP numbers are not hidden under them
         if (config.showClickedItems) drawRememberedCards(context, menu, chestSlots, leftPos, topPos);
+        if (config.highlightPairs) highlightCards(context, menu, chestSlots, leftPos, topPos, config);
+        if (config.xpOverlay) drawXpNumbers(context, menu, chestSlots, leftPos, topPos);
         if (config.superpairsDisplay) drawSummary(context, leftPos, topPos);
     }
 
@@ -165,6 +176,9 @@ final class SuperpairsTracker {
         Set<Integer> matched = slotsOf(SuperpairsState.FoundType.MATCH);
         Set<Integer> seen = slotsOf(SuperpairsState.FoundType.NORMAL);
         Set<Integer> powerups = slotsOf(SuperpairsState.FoundType.POWERUP);
+        // Once nothing unknown is left, only the XP cards worth going for stay highlighted; other rewards
+        // aren't ranked, so those keep their highlight
+        Set<Integer> bestXp = config.highlightBestOnly ? state.bestXpSlots() : null;
 
         for (int slot = 0; slot < chestSlots; slot++) {
             int color;
@@ -173,6 +187,12 @@ final class SuperpairsTracker {
             else if (seen.contains(slot)) color = config.seenColor;
             else if (powerups.contains(slot)) color = config.powerupColor;
             else continue;
+
+            SuperpairsState.Card card = state.uncovered().get(slot);
+            boolean notWorthIt = bestXp != null && !collected.contains(slot) && card != null
+                    && card.xp() > SuperpairsState.NO_XP && !bestXp.contains(slot);
+            if (notWorthIt) continue;
+
             Slot target = menu.getSlot(slot);
             int x = leftPos + target.x;
             int y = topPos + target.y;
@@ -198,6 +218,33 @@ final class SuperpairsTracker {
             if (slot >= chestSlots || !isFaceDown(ExperimentsSolver.plainName(menu.getSlot(slot).getItem()))) continue;
             Slot target = menu.getSlot(slot);
             context.item(entry.getValue(), leftPos + target.x, topPos + target.y);
+        }
+    }
+
+    /** Writes the XP of every XP card on the card, small, in its bottom right corner. */
+    private static void drawXpNumbers(GuiGraphicsExtractor context, AbstractContainerMenu menu, int chestSlots,
+                                      int leftPos, int topPos) {
+        Font font = Minecraft.getInstance().font;
+        for (int slot : tier.slots()) {
+            if (slot >= chestSlots) continue;
+            ItemStack stack = menu.getSlot(slot).getItem();
+            double xp;
+            if (isFaceDown(ExperimentsSolver.plainName(stack))) {
+                SuperpairsState.Card remembered = state.uncovered().get(slot);
+                xp = remembered == null ? SuperpairsState.NO_XP : remembered.xp();
+            } else {
+                xp = xpOf(stack);
+            }
+            if (xp <= SuperpairsState.NO_XP) continue;
+
+            String text = (xp == Math.rint(xp) ? String.valueOf((long) xp) : String.valueOf(xp)) + "k";
+            Slot target = menu.getSlot(slot);
+            Matrix3x2fStack pose = context.pose();
+            pose.pushMatrix();
+            pose.translate(leftPos + target.x + 16 - font.width(text) * XP_TEXT_SCALE, topPos + target.y + 10.5f);
+            pose.scale(XP_TEXT_SCALE, XP_TEXT_SCALE);
+            context.text(font, text, 0, 0, 0xFFFFFFFF, true);
+            pose.popMatrix();
         }
     }
 
