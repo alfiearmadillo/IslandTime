@@ -1,0 +1,165 @@
+package org.example.islandtime;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Follows one Chronomatron game. Chronomatron replays the whole sequence, plus one new note, at the
+ * start of every round, so the sequence is rebuilt from scratch from every "Remember the pattern!"
+ * phase instead of being appended to across rounds. A flash that was missed or recorded twice in one
+ * round therefore can't carry over into the next one. The previous round's sequence is only used to
+ * sanity-check, and where needed repair, the new recording.
+ *
+ * <p>Notes are colour names; {@code null} stands for a note that is known to exist but wasn't seen.
+ * Holds no game types so it can be checked on its own.
+ */
+public final class ChronomatronState {
+
+    private final List<String> reading = new ArrayList<>();
+    private List<String> sequence = new ArrayList<>();
+    private AddonPhase phase = AddonPhase.NONE;
+    private int round = -1;
+    private int progress;
+    private Set<String> litBefore = new HashSet<>();
+
+    public void reset() {
+        reading.clear();
+        sequence = new ArrayList<>();
+        phase = AddonPhase.NONE;
+        round = -1;
+        progress = 0;
+        litBefore = new HashSet<>();
+    }
+
+    /**
+     * Feeds one look at the board.
+     *
+     * @param round      the round the game says it is on, or -1 when it can't be read
+     * @param litColours the colours that are lit up right now (empty when no pad is). More than one can
+     *                   show up for a moment while the game is still rewriting the board
+     */
+    public void observe(AddonPhase newPhase, int round, Collection<String> litColours) {
+        if (round > 0) this.round = round;
+        if (newPhase == AddonPhase.NONE) return;
+
+        if (newPhase != phase) {
+            if (newPhase == AddonPhase.READ) {
+                reading.clear();
+                litBefore = new HashSet<>();
+                progress = 0;
+            } else {
+                commitReading();
+                progress = 0;
+            }
+            phase = newPhase;
+        }
+
+        if (phase == AddonPhase.READ) {
+            // A note is a colour going from dark to lit, so the same colour twice in a row still counts twice
+            for (String colour : litColours) {
+                if (!litBefore.contains(colour)) reading.add(colour);
+            }
+            litBefore = new HashSet<>(litColours);
+        }
+    }
+
+    private void commitReading() {
+        int n = round;
+        List<String> previous = sequence;
+        List<List<String>> candidates = new ArrayList<>();
+        candidates.add(reading);
+        // A pad left lit by the last click of the previous round shows up as a note before the real ones
+        if (reading.size() > 1) candidates.add(reading.subList(1, reading.size()));
+
+        List<String> chosen = null;
+        for (List<String> candidate : candidates) {
+            boolean sizeFits = n <= 0 || candidate.size() == n;
+            boolean continuesPrevious = previous.size() != n - 1 || startsWith(candidate, previous);
+            if (sizeFits && continuesPrevious) {
+                chosen = candidate;
+                break;
+            }
+        }
+        if (chosen == null) {
+            // Not a continuation of the last round: either a new game, or a recording with a flash missing
+            for (List<String> candidate : candidates) {
+                if (n <= 0 || candidate.size() == n) {
+                    chosen = candidate;
+                    break;
+                }
+            }
+        }
+        if (chosen == null && n > 0 && previous.size() == n - 1) {
+            chosen = new ArrayList<>(previous);
+            chosen.add(null);
+        }
+        if (chosen == null) chosen = reading;
+
+        sequence = new ArrayList<>(chosen);
+    }
+
+    private static boolean startsWith(List<String> candidate, List<String> prefix) {
+        for (int i = 0; i < prefix.size(); i++) {
+            String expected = prefix.get(i);
+            if (expected != null && !expected.equals(candidate.get(i))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * A pad was clicked. Returns false if it is not the one the sequence asks for next, true otherwise
+     * (including when the solver has nothing to say about the click).
+     */
+    public boolean onPadClicked(String colour) {
+        if (phase != AddonPhase.REPLICATE || progress >= sequence.size()) return true;
+        String expected = sequence.get(progress);
+        if (expected == null && colour != null) {
+            sequence.set(progress, colour);
+            progress++;
+            return true;
+        }
+        if (expected != null && expected.equals(colour)) {
+            progress++;
+            return true;
+        }
+        return false;
+    }
+
+    /** True while the player is repeating a sequence this solver knows. */
+    public boolean isSolving() {
+        return phase == AddonPhase.REPLICATE && progress < sequence.size();
+    }
+
+    public AddonPhase phase() {
+        return phase;
+    }
+
+    public int round() {
+        return round;
+    }
+
+    public int progress() {
+        return progress;
+    }
+
+    public int size() {
+        return sequence.size();
+    }
+
+    public int notesRead() {
+        return reading.size();
+    }
+
+    /** The colour to click next, or null when finished or not known. */
+    public String next() {
+        return isSolving() ? sequence.get(progress) : null;
+    }
+
+    /** The colour after {@link #next()}, or null when there is none or it isn't known. */
+    public String afterNext() {
+        return isSolving() && progress + 1 < sequence.size() ? sequence.get(progress + 1) : null;
+    }
+}

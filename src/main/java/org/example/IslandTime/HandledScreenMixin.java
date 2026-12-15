@@ -10,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.inventory.Slot;
 import org.example.islandtime.ConfigManager;
+import org.example.islandtime.ExperimentsSolver;
 import org.example.islandtime.IslandTimeCommand;
 import org.example.islandtime.IslandTimeConfig;
 import org.example.islandtime.BackpackNbtParser;
@@ -121,6 +122,7 @@ public class HandledScreenMixin {
                                                      int mouseX, int mouseY,
                                                      CallbackInfo ci) {
         MinionFuelTracker.renderFuelSyncBar(context, (AbstractContainerScreen<?>) (Object) this, leftPos, topPos);
+        ExperimentsSolver.render(context, (AbstractContainerScreen<?>) (Object) this, leftPos, topPos);
         islandtime$updateOverlays(context, mouseX, mouseY);
 
         if (FavouriteGuiViewer.isActive() || BackpackHoverHandler.hasBackpackHovered()) {

@@ -91,6 +91,10 @@ public class IslandTimeConfig extends Config {
     public CritterSafari critterSafari = new CritterSafari();
 
     @Expose
+    @Category(name = "Experiments", desc = "Solver for the Experimentation Table add-ons: Chronomatron and Ultrasequencer")
+    public Experiments experiments = new Experiments();
+
+    @Expose
     @Category(name = "Greenhouse Blueprint", desc = "Litematica-style ghost preview of a greenhouse layout over your Garden greenhouse plots, copied from a greenhouse you have planted with /it blueprint copy and /it blueprint save")
     public GreenhouseBlueprintSettings greenhouseBlueprint = new GreenhouseBlueprintSettings();
 
@@ -1306,6 +1310,43 @@ public class IslandTimeConfig extends Config {
         @ConfigOption(name = "Max Range", desc = "How far (in blocks) WAILA looks along the line you are aiming. Blocks and entities beyond your normal reach are still inspected as long as they are the first thing along that line. Only blocks in loaded chunks and entities your client knows about can be found")
         @ConfigEditorSlider(minValue = 5, maxValue = 256, minStep = 1)
         public int range = 128;
+    }
+
+    public static class Experiments {
+        @Expose
+        @ConfigOption(name = "Enabled", desc = "Highlight the next click in the Chronomatron and Ultrasequencer add-ons of the Experimentation Table. The sequence is read back from the board after every update the server sends, so it does not depend on catching a particular moment")
+        @ConfigEditorBoolean
+        public boolean enabled = true;
+
+        @Expose
+        @ConfigOption(name = "Chronomatron", desc = "Solve Chronomatron. Every pad of the colour to click next is highlighted, and the colour after it in a dimmer shade")
+        @ConfigEditorBoolean
+        public boolean chronomatron = true;
+
+        @Expose
+        @ConfigOption(name = "Ultrasequencer", desc = "Solve Ultrasequencer. The next slot is highlighted, and the one after it in a dimmer shade")
+        @ConfigEditorBoolean
+        public boolean ultrasequencer = true;
+
+        @Expose
+        @ConfigOption(name = "Prevent Misclicks", desc = "Drop clicks that are not the next one in the sequence, since a wrong click ends the game")
+        @ConfigEditorBoolean
+        public boolean preventMisclicks = true;
+
+        @Expose
+        @ConfigOption(name = "Show Status", desc = "Show a line above the add-on screen with the round, your progress and what the solver is doing. If it says the sequence is unknown, the solver missed the pattern for that round")
+        @ConfigEditorBoolean
+        public boolean showStatus = true;
+
+        @Expose
+        @ConfigOption(name = "Next Click Color", desc = "Highlight color for the click you have to make next")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int nextColor = 0;
+
+        @Expose
+        @ConfigOption(name = "Following Click Color", desc = "Highlight color for the click after the next one")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int secondColor = 1;
     }
 
     public static class CritterSafari {

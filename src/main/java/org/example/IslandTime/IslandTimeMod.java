@@ -44,6 +44,7 @@ public class IslandTimeMod implements ClientModInitializer {
         // Register tick events
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GuiDebugLog.tick(client);  // Before anything reacts to the open menu's contents
+            ExperimentsSolver.tick(client);
             IslandTimeTracker.tick(client);
             MinionFuelTracker.checkFuelSlot();
             FavouriteGuiManager.tickScreenSnapshot(client);

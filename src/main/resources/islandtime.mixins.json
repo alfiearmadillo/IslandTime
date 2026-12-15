@@ -6,6 +6,8 @@
   "client": [
     "AbstractSignEditScreenMixin",
     "AdaptiveColorMixin",
+    "ExperimentsClickMixin",
+    "ExperimentsPacketMixin",
     "GameRendererMixin",
     "GabagoolPpgMixin",
     "GuiDebugGameModeMixin",
