@@ -24,6 +24,8 @@ public final class ChronomatronState {
     private int round = -1;
     private int progress;
     private Set<String> litBefore = new HashSet<>();
+    // Set by the first click of a replicate phase: from then on a lit pad is the player's own click, not a note
+    private boolean clickedThisRound;
 
     public void reset() {
         reading.clear();
@@ -32,6 +34,7 @@ public final class ChronomatronState {
         round = -1;
         progress = 0;
         litBefore = new HashSet<>();
+        clickedThisRound = false;
     }
 
     /**
@@ -54,6 +57,7 @@ public final class ChronomatronState {
                 commitReading();
                 progress = 0;
             }
+            clickedThisRound = false;
             phase = newPhase;
         }
 
@@ -62,7 +66,22 @@ public final class ChronomatronState {
             for (String colour : litColours) {
                 if (!litBefore.contains(colour)) reading.add(colour);
             }
-            litBefore = new HashSet<>(litColours);
+        } else if (!clickedThisRound) {
+            // The game can show the "Timer" status before the last note has lit up, or while it still is.
+            // Until the player clicks, a pad that lights up and completes the sequence is that note.
+            for (String colour : litColours) {
+                if (!litBefore.contains(colour)) addLateNote(colour);
+            }
+        }
+        litBefore = new HashSet<>(litColours);
+    }
+
+    private void addLateNote(String colour) {
+        if (round <= 0) return;
+        if (sequence.size() < round) {
+            sequence.add(colour);
+        } else if (sequence.size() == round && sequence.get(round - 1) == null) {
+            sequence.set(round - 1, colour);
         }
     }
 
@@ -114,6 +133,7 @@ public final class ChronomatronState {
      * (including when the solver has nothing to say about the click).
      */
     public boolean onPadClicked(String colour) {
+        if (phase == AddonPhase.REPLICATE) clickedThisRound = true;
         if (phase != AddonPhase.REPLICATE || progress >= sequence.size()) return true;
         String expected = sequence.get(progress);
         if (expected == null && colour != null) {
