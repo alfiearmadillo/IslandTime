@@ -51,7 +51,9 @@ public final class ChronomatronState {
         if (newPhase != phase) {
             if (newPhase == AddonPhase.READ) {
                 reading.clear();
-                litBefore = new HashSet<>();
+                // Pads still lit as the remember phase begins are glowing from the player's own last clicks,
+                // not notes. They only count again once they have gone dark.
+                litBefore = new HashSet<>(litColours);
                 progress = 0;
             } else {
                 commitReading();
@@ -90,8 +92,9 @@ public final class ChronomatronState {
         List<String> previous = sequence;
         List<List<String>> candidates = new ArrayList<>();
         candidates.add(reading);
-        // A pad left lit by the last click of the previous round shows up as a note before the real ones
-        if (reading.size() > 1) candidates.add(reading.subList(1, reading.size()));
+        // Should a leftover pad have been counted after all, the real notes are the last n of what was seen
+        if (n > 0 && reading.size() > n) candidates.add(reading.subList(reading.size() - n, reading.size()));
+        else if (n <= 0 && reading.size() > 1) candidates.add(reading.subList(1, reading.size()));
 
         List<String> chosen = null;
         for (List<String> candidate : candidates) {
@@ -186,9 +189,12 @@ public final class ChronomatronState {
 
     /** Rounds the player has finished: the current one counts once every note of it has been clicked. */
     public int completedRounds() {
-        if (round <= 0) return 0;
-        boolean finished = phase == AddonPhase.REPLICATE && !sequence.isEmpty() && progress >= sequence.size();
-        return finished ? round : round - 1;
+        // The round item changes a moment before the status does, so while replicating the sequence's own
+        // length is the round, not the number on the board
+        if (phase == AddonPhase.REPLICATE && !sequence.isEmpty()) {
+            return progress >= sequence.size() ? sequence.size() : sequence.size() - 1;
+        }
+        return round > 0 ? round - 1 : 0;
     }
 
     public int notesRead() {
