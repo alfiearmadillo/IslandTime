@@ -91,7 +91,7 @@ public class IslandTimeConfig extends Config {
     public CritterSafari critterSafari = new CritterSafari();
 
     @Expose
-    @Category(name = "Experiments", desc = "Solver for the Experimentation Table add-ons: Chronomatron and Ultrasequencer")
+    @Category(name = "Experiments", desc = "Solver for the Experimentation Table add-ons (Chronomatron and Ultrasequencer) and a tracker for Superpairs")
     public Experiments experiments = new Experiments();
 
     @Expose
@@ -1314,7 +1314,7 @@ public class IslandTimeConfig extends Config {
 
     public static class Experiments {
         @Expose
-        @ConfigOption(name = "Enabled", desc = "Highlight the next click in the Chronomatron and Ultrasequencer add-ons of the Experimentation Table. The sequence is read back from the board after every update the server sends, so it does not depend on catching a particular moment")
+        @ConfigOption(name = "Enabled", desc = "Master switch for everything in this category: the Chronomatron and Ultrasequencer solvers, and the Superpairs tracker. The solvers read the sequence back from the board after every update the server sends, so they do not depend on catching a particular moment")
         @ConfigEditorBoolean
         public boolean enabled = true;
 
@@ -1347,6 +1347,56 @@ public class IslandTimeConfig extends Config {
         @ConfigOption(name = "Following Click Color", desc = "Highlight color for the click after the next one")
         @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
         public int secondColor = 1;
+
+        @Expose
+        @ConfigOption(name = "Superpairs", desc = "Track the cards of Superpairs: which are collected, which are known to match and which have been seen once. The summary, card highlights, clicked items and ultra-rare alert all need this")
+        @ConfigEditorBoolean
+        public boolean superpairs = true;
+
+        @Expose
+        @ConfigOption(name = "Superpairs Summary", desc = "Show a panel next to the Superpairs screen listing the collected pairs, matches, power-ups and what is still to be found")
+        @ConfigEditorBoolean
+        public boolean superpairsDisplay = true;
+
+        @Expose
+        @ConfigOption(name = "Highlight Cards", desc = "Highlight the cards of Superpairs by what is known about them: collected, a known match, seen once, or a power-up")
+        @ConfigEditorBoolean
+        public boolean highlightPairs = true;
+
+        @Expose
+        @ConfigOption(name = "Show Clicked Items", desc = "Show a card that was turned over earlier on top of its face-down card, so you don't have to remember what it was")
+        @ConfigEditorBoolean
+        public boolean showClickedItems = true;
+
+        @Expose
+        @ConfigOption(name = "Collected Color", desc = "Highlight color for cards of a collected pair")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int collectedColor = 0;
+
+        @Expose
+        @ConfigOption(name = "Matched Color", desc = "Highlight color for two face-down cards that are known to match")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int matchedColor = 1;
+
+        @Expose
+        @ConfigOption(name = "Seen Color", desc = "Highlight color for a face-down card that has been seen once and has no known partner yet")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int seenColor = 2;
+
+        @Expose
+        @ConfigOption(name = "Power-up Color", desc = "Highlight color for power-ups")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int powerupColor = 3;
+
+        @Expose
+        @ConfigOption(name = "Ultra-Rare Alert", desc = "Play a sound and send a chat message when an ultra-rare book is turned over in Superpairs")
+        @ConfigEditorBoolean
+        public boolean ultraRareBookAlert = true;
+
+        @Expose
+        @ConfigOption(name = "Max Clicks Alert", desc = "Play a sound and send a chat message when a Chronomatron or Ultrasequencer round has reached the most extra Superpairs clicks the add-on can give. How many rounds that takes is read from the add-on's stakes screen")
+        @ConfigEditorBoolean
+        public boolean maxSequenceAlert = true;
     }
 
     public static class CritterSafari {
