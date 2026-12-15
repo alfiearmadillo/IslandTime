@@ -98,9 +98,6 @@ public final class ExperimentsSolver {
         ExperimentLog.update(client, title);
 
         if (settings != null && settings.enabled && title != null) {
-            if (settings.maxSequenceAlert && title.endsWith("Stakes")) {
-                ExperimentAlerts.readStakes(client.player.containerMenu);
-            }
             current = gameOf(title);
             tier = SuperpairsTracker.tierOf(title);
             if (current == Game.CHRONOMATRON && !settings.chronomatron) current = Game.NONE;
@@ -142,7 +139,6 @@ public final class ExperimentsSolver {
             }
             chronomatron.observe(phase, round, lit);
             if (logging) ExperimentLog.solver("CHRONOMATRON " + board + " lit=" + lit + " | " + chronomatron.debug());
-            if (settings.maxSequenceAlert) ExperimentAlerts.onAddonRound(false, chronomatron.round());
         } else {
             Map<Integer, Integer> numbered = new TreeMap<>();
             for (int i = 0; i < chestSlots; i++) {
@@ -152,9 +148,6 @@ public final class ExperimentsSolver {
             }
             ultrasequencer.observe(phase, round, numbered);
             if (logging) ExperimentLog.solver("ULTRASEQUENCER " + board + " numbered=" + numbered + " | " + ultrasequencer.debug());
-            if (settings.maxSequenceAlert) {
-                ExperimentAlerts.onAddonRound(true, Math.max(ultrasequencer.round(), ultrasequencer.numbersRead()));
-            }
         }
     }
 

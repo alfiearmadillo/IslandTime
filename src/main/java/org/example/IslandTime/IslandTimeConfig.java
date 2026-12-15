@@ -1399,11 +1399,6 @@ public class IslandTimeConfig extends Config {
         public boolean ultraRareBookAlert = true;
 
         @Expose
-        @ConfigOption(name = "Max Clicks Alert", desc = "Play a sound and send a chat message when a Chronomatron or Ultrasequencer round has reached the most extra Superpairs clicks the add-on can give. How many rounds that takes is read from the add-on's stakes screen")
-        @ConfigEditorBoolean
-        public boolean maxSequenceAlert = true;
-
-        @Expose
         @ConfigOption(name = "Chronomatron Complete At", desc = "Tint the whole Chronomatron screen once you have finished this many rounds, to tell you it is time to stop. 0 turns it off")
         @ConfigEditorSlider(minValue = 0, maxValue = 49, minStep = 1)
         public int chronomatronCompleteRounds = 12;
