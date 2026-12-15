@@ -78,6 +78,8 @@ public final class SuperpairsState {
     private Map<FoundType, List<Found>> data = new EnumMap<>(FoundType.class);
     private int lastClickedSlot = -1;
     private int unseenTiles;
+    // Face-up cards that are not in a collected pair: the one or two turned over in the current attempt
+    private final List<Integer> pendingSlots = new ArrayList<>();
     // Rewards with a card known but its twin not: that twin is among the unseen tiles
     private int unmatchedSingles;
     // True from the second reading in a row with no clicks left. That skips the reveal of every leftover
@@ -89,8 +91,17 @@ public final class SuperpairsState {
         data = new EnumMap<>(FoundType.class);
         lastClickedSlot = -1;
         unseenTiles = 0;
+        pendingSlots.clear();
         unmatchedSingles = 0;
         frozen = false;
+    }
+
+    /**
+     * The slot of the card that has been turned over and is waiting for a second one to be matched with, or -1
+     * when there isn't exactly one such card (none turned over, or both already are).
+     */
+    public int selectedSlot() {
+        return pendingSlots.size() == 1 ? pendingSlots.get(0) : -1;
     }
 
     public void onSlotClicked(int slot) {
@@ -178,8 +189,11 @@ public final class SuperpairsState {
         // tiles never seen. Counting the face-up ones too keeps this steady while a card is being turned over:
         // revealing the partner of a card seen earlier doesn't change what is still missing.
         List<Item> knownUncollected = new ArrayList<>(rememberedHidden);
+        pendingSlots.clear();
         for (Item card : revealedCards) {
-            if (!pairedSlots.contains(card.slot())) knownUncollected.add(card);
+            if (pairedSlots.contains(card.slot())) continue;
+            knownUncollected.add(card);
+            pendingSlots.add(card.slot());
         }
         unmatchedSingles = 0;
         for (List<Item> group : groupByReward(knownUncollected)) {

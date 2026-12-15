@@ -1374,6 +1374,21 @@ public class IslandTimeConfig extends Config {
         public boolean showClickedItems = true;
 
         @Expose
+        @ConfigOption(name = "Clicks As Stack Size", desc = "In Superpairs, write the clicks you have left on the cauldron as its stack size, so you can read it without hovering over it")
+        @ConfigEditorBoolean
+        public boolean clicksAsStackSize = true;
+
+        @Expose
+        @ConfigOption(name = "Selection Line", desc = "In Superpairs, while you have one card turned over, draw a line from it to your mouse, so it is clear whether your next click is a first card or the one to match with it")
+        @ConfigEditorBoolean
+        public boolean selectionLine = true;
+
+        @Expose
+        @ConfigOption(name = "Selection Line Color", desc = "Color of the line from the card you have turned over to your mouse")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int selectionLineColor = 5;
+
+        @Expose
         @ConfigOption(name = "Collected Color", desc = "Highlight color for cards of a collected pair")
         @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
         public int collectedColor = 0;

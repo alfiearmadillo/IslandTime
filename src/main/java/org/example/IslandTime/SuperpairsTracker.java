@@ -31,6 +31,7 @@ final class SuperpairsTracker {
     private static final int SUMMARY_GAP = 6;
     private static final int CHEST_WIDTH = 176;
     private static final int HIGHLIGHT_ALPHA = 0x90;
+    private static final int SELECTION_LINE_ALPHA = 0xE0;
     private static final float XP_TEXT_SCALE = 0.6f;
 
     private static final Pattern TITLE = Pattern.compile("Superpairs \\((.+)\\)");
@@ -41,11 +42,14 @@ final class SuperpairsTracker {
     private static final Pattern POWERUP_LORE = Pattern.compile("(?i).*powerup.*");
     private static final Pattern ULTRA_RARE = Pattern.compile("XX ULTRA-RARE BOOK! XX");
     private static final Pattern XP_NAME = Pattern.compile("(\\d+(?:\\.\\d+)?)k Enchanting Exp");
+    private static final String SECOND_CLICK_HINT = "Click a second button";
 
     private static final SuperpairsState state = new SuperpairsState();
     private static final Map<Integer, ItemStack> uncoveredStacks = new HashMap<>();
     private static SuperpairsState.Tier tier;
     private static boolean ultraRareAnnounced;
+    private static int remainingClicks = -1;
+    private static boolean secondClickState;
 
     private SuperpairsTracker() {}
 
@@ -60,6 +64,8 @@ final class SuperpairsTracker {
         uncoveredStacks.clear();
         tier = null;
         ultraRareAnnounced = false;
+        remainingClicks = -1;
+        secondClickState = false;
     }
 
     static void onSlotClicked(int slot) {
@@ -99,7 +105,16 @@ final class SuperpairsTracker {
 
         String clicksName = ExperimentsSolver.plainName(menu.getSlot(CLICKS_SLOT).getItem());
         Matcher clicks = REMAINING_CLICKS.matcher(clicksName);
-        state.observe(clicks.find() ? Integer.parseInt(clicks.group(1)) : -1, cards);
+        remainingClicks = clicks.find() ? Integer.parseInt(clicks.group(1)) : -1;
+        // The face-down tiles are renamed "Click a second button!" while a first one is turned over
+        secondClickState = false;
+        for (int slot : tier.slots()) {
+            if (slot < chestSlots && ExperimentsSolver.plainName(menu.getSlot(slot).getItem()).contains(SECOND_CLICK_HINT)) {
+                secondClickState = true;
+                break;
+            }
+        }
+        state.observe(remainingClicks, cards);
         if (logging) {
             ExperimentLog.solver("SUPERPAIRS clicksItem=\"" + clicksName + "\" faceUp={" + faceUp + "} faceDown=" + faceDownNames
                     + " | " + state.debug());
@@ -175,7 +190,7 @@ final class SuperpairsTracker {
     // -------------------------------------------------------------------------
 
     static void render(GuiGraphicsExtractor context, AbstractContainerMenu menu, int leftPos, int topPos,
-                       IslandTimeConfig.Experiments config) {
+                       int mouseX, int mouseY, IslandTimeConfig.Experiments config) {
         if (tier == null) return;
         int chestSlots = menu.slots.size() - 36;
 
@@ -183,7 +198,36 @@ final class SuperpairsTracker {
         // there is nothing to draw for them here
         if (config.highlightPairs) highlightCards(context, menu, chestSlots, leftPos, topPos, config);
         if (config.xpOverlay) drawXpNumbers(context, menu, chestSlots, leftPos, topPos);
+        if (config.clicksAsStackSize) drawClicksCount(context, menu, leftPos, topPos);
+        if (config.selectionLine) drawSelectionLine(context, menu, chestSlots, leftPos, topPos, mouseX, mouseY, config);
         if (config.superpairsDisplay) drawSummary(context, leftPos, topPos);
+    }
+
+    /** Writes the clicks left on the cauldron as its stack size, so it can be read without hovering it. */
+    private static void drawClicksCount(GuiGraphicsExtractor context, AbstractContainerMenu menu, int leftPos, int topPos) {
+        if (remainingClicks < 0) return;
+        Slot slot = menu.getSlot(CLICKS_SLOT);
+        ItemStack stack = slot.getItem();
+        if (stack.isEmpty()) return;
+        context.itemDecorations(Minecraft.getInstance().font, stack, leftPos + slot.x, topPos + slot.y,
+                String.valueOf(remainingClicks));
+    }
+
+    /**
+     * While one card is turned over and waiting to be matched, draws a line from it to the mouse, so it is
+     * plain whether the next click is a first card or the one to match with the one already turned over.
+     * Only drawn when the board says so as well as the cards: the tiles are renamed while a first one is
+     * turned over, and the board is rewritten one slot at a time, so a half-updated board draws nothing.
+     */
+    private static void drawSelectionLine(GuiGraphicsExtractor context, AbstractContainerMenu menu, int chestSlots,
+                                          int leftPos, int topPos, int mouseX, int mouseY,
+                                          IslandTimeConfig.Experiments config) {
+        if (!secondClickState || remainingClicks == 0) return;
+        int selected = state.selectedSlot();
+        if (selected < 0 || selected >= chestSlots) return;
+        Slot slot = menu.getSlot(selected);
+        ScreenLines.draw(context, leftPos + slot.x + 8, topPos + slot.y + 8, mouseX, mouseY,
+                ExperimentsSolver.argb(config.selectionLineColor, SELECTION_LINE_ALPHA), 2);
     }
 
     private static void highlightCards(GuiGraphicsExtractor context, AbstractContainerMenu menu, int chestSlots,

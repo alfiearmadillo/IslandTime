@@ -331,7 +331,7 @@ public final class ExperimentsSolver {
         if (config == null || !config.experiments.enabled) return;
 
         if (game == Game.SUPERPAIRS) {
-            SuperpairsTracker.render(context, menu, leftPos, topPos, config.experiments);
+            SuperpairsTracker.render(context, menu, leftPos, topPos, mouseX, mouseY, config.experiments);
             return;
         }
 
