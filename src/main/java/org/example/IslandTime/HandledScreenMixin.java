@@ -114,6 +114,22 @@ public class HandledScreenMixin {
     }
 
     // -------------------------------------------------------------------------
+    // Slots may show a remembered Superpairs card, but only while the screen is being drawn
+    // -------------------------------------------------------------------------
+
+    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void islandtime$drawingStarts(GuiGraphicsExtractor context, int mouseX, int mouseY, float partialTick,
+                                          CallbackInfo ci) {
+        ExperimentsSolver.setDrawingScreen(true);
+    }
+
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void islandtime$drawingEnds(GuiGraphicsExtractor context, int mouseX, int mouseY, float partialTick,
+                                        CallbackInfo ci) {
+        ExperimentsSolver.setDrawingScreen(false);
+    }
+
+    // -------------------------------------------------------------------------
     // Update the overlays, then suppress the vanilla tooltip while one is active
     // -------------------------------------------------------------------------
 

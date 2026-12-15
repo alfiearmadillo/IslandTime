@@ -1369,7 +1369,7 @@ public class IslandTimeConfig extends Config {
         public boolean highlightPairs = true;
 
         @Expose
-        @ConfigOption(name = "Show Clicked Items", desc = "Show a card that was turned over earlier on top of its face-down card, so you don't have to remember what it was")
+        @ConfigOption(name = "Show Clicked Items", desc = "Show a card that was turned over earlier as that card, tooltip included, in place of its face-down tile, the way SkyHanni does, so you don't have to remember what it was")
         @ConfigEditorBoolean
         public boolean showClickedItems = true;
 

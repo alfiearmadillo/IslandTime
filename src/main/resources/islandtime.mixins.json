@@ -8,6 +8,7 @@
     "AdaptiveColorMixin",
     "ExperimentsClickMixin",
     "ExperimentsPacketMixin",
+    "ExperimentsSlotMixin",
     "GameRendererMixin",
     "GabagoolPpgMixin",
     "GuiDebugGameModeMixin",

@@ -78,6 +78,9 @@ final class SuperpairsTracker {
 
         Map<Integer, SuperpairsState.Card> cards = new TreeMap<>();
         Map<Integer, ItemStack> stacks = new HashMap<>();
+        boolean logging = ExperimentLog.isRecording();
+        StringBuilder faceUp = new StringBuilder();
+        Map<String, Integer> faceDownNames = new TreeMap<>();
         for (int slot : tier.slots()) {
             if (slot >= chestSlots) continue;
             ItemStack stack = menu.getSlot(slot).getItem();
@@ -87,10 +90,20 @@ final class SuperpairsTracker {
             cards.put(slot, new SuperpairsState.Card(hidden, !hidden && isPowerup(stack),
                     hidden ? "" : rewardOf(stack, name), ExperimentsSolver.itemPath(stack), hidden ? SuperpairsState.NO_XP : xpOf(stack)));
             if (!hidden) stacks.put(slot, stack);
+            if (logging) {
+                if (hidden) faceDownNames.merge(name, 1, Integer::sum);
+                else faceUp.append(faceUp.length() == 0 ? "" : ", ").append(slot).append('=').append(name)
+                        .append('(').append(ExperimentsSolver.itemPath(stack)).append(')');
+            }
         }
 
-        Matcher clicks = REMAINING_CLICKS.matcher(ExperimentsSolver.plainName(menu.getSlot(CLICKS_SLOT).getItem()));
+        String clicksName = ExperimentsSolver.plainName(menu.getSlot(CLICKS_SLOT).getItem());
+        Matcher clicks = REMAINING_CLICKS.matcher(clicksName);
         state.observe(clicks.find() ? Integer.parseInt(clicks.group(1)) : -1, cards);
+        if (logging) {
+            ExperimentLog.solver("SUPERPAIRS clicksItem=\"" + clicksName + "\" faceUp={" + faceUp + "} faceDown=" + faceDownNames
+                    + " | " + state.debug());
+        }
 
         for (Map.Entry<Integer, ItemStack> entry : stacks.entrySet()) {
             if (state.uncovered().containsKey(entry.getKey())) uncoveredStacks.put(entry.getKey(), entry.getValue().copy());
@@ -163,8 +176,8 @@ final class SuperpairsTracker {
         if (tier == null) return;
         int chestSlots = menu.slots.size() - 36;
 
-        // Items first, so that the highlights and the XP numbers are not hidden under them
-        if (config.showClickedItems) drawRememberedCards(context, menu, chestSlots, leftPos, topPos);
+        // Cards turned face down again are shown as what they are, by the slot itself (see visibleStack), so
+        // there is nothing to draw for them here
         if (config.highlightPairs) highlightCards(context, menu, chestSlots, leftPos, topPos, config);
         if (config.xpOverlay) drawXpNumbers(context, menu, chestSlots, leftPos, topPos);
         if (config.superpairsDisplay) drawSummary(context, leftPos, topPos);
@@ -210,15 +223,16 @@ final class SuperpairsTracker {
         return slots;
     }
 
-    /** Draws what a face-down card was the last time it was turned over, on top of the card. */
-    private static void drawRememberedCards(GuiGraphicsExtractor context, AbstractContainerMenu menu, int chestSlots,
-                                            int leftPos, int topPos) {
-        for (Map.Entry<Integer, ItemStack> entry : uncoveredStacks.entrySet()) {
-            int slot = entry.getKey();
-            if (slot >= chestSlots || !isFaceDown(ExperimentsSolver.plainName(menu.getSlot(slot).getItem()))) continue;
-            Slot target = menu.getSlot(slot);
-            context.item(entry.getValue(), leftPos + target.x, topPos + target.y);
-        }
+    /**
+     * What a face-down slot should look like and be, for the screen being drawn: the card it held when it
+     * was last turned over, or null if it isn't a card seen before. Used for the item and its tooltip alike,
+     * so the game's own glass pane never shows through.
+     */
+    static ItemStack visibleStack(int slot, ItemStack shown) {
+        if (tier == null || !tier.slots().contains(slot)) return null;
+        ItemStack remembered = uncoveredStacks.get(slot);
+        if (remembered == null || !isFaceDown(ExperimentsSolver.plainName(shown))) return null;
+        return remembered;
     }
 
     /** Writes the XP of every XP card on the card, small, in its bottom right corner. */

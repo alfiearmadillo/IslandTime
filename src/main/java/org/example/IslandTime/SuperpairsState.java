@@ -78,9 +78,8 @@ public final class SuperpairsState {
     private Map<FoundType, List<Found>> data = new EnumMap<>(FoundType.class);
     private int lastClickedSlot = -1;
     private int unseenTiles;
-    // Face-up cards that are not part of a collected pair and whose partner is not a face-down card seen
-    // earlier: they are about to become single cards, and their partner is among the unseen tiles
-    private int pendingSingles;
+    // Rewards with a card known but its twin not: that twin is among the unseen tiles
+    private int unmatchedSingles;
     // True from the second reading in a row with no clicks left. That skips the reveal of every leftover
     // card when the game ends, while the genuine last click is still processed.
     private boolean frozen;
@@ -90,7 +89,7 @@ public final class SuperpairsState {
         data = new EnumMap<>(FoundType.class);
         lastClickedSlot = -1;
         unseenTiles = 0;
-        pendingSingles = 0;
+        unmatchedSingles = 0;
         frozen = false;
     }
 
@@ -158,9 +157,7 @@ public final class SuperpairsState {
         }
         List<Found> matches = new ArrayList<>();
         List<Found> normals = new ArrayList<>();
-        Set<String> rememberedKeys = new HashSet<>();
         for (List<Item> group : groupByReward(rememberedHidden)) {
-            rememberedKeys.add(keyOf(group.get(0)));
             for (int i = 0; i < group.size(); i += 2) {
                 if (i + 1 < group.size()) matches.add(new Found(null, group.get(i), group.get(i + 1)));
                 else normals.add(new Found(group.get(i), null, null));
@@ -176,9 +173,17 @@ public final class SuperpairsState {
             pairedSlots.add(pair.first().slot());
             pairedSlots.add(pair.second().slot());
         }
-        pendingSingles = 0;
+        // Every known card that is not in a collected pair, face up (just clicked) or face down (seen before),
+        // is paired off with its twin by reward. A reward left with an odd card out has its partner among the
+        // tiles never seen. Counting the face-up ones too keeps this steady while a card is being turned over:
+        // revealing the partner of a card seen earlier doesn't change what is still missing.
+        List<Item> knownUncollected = new ArrayList<>(rememberedHidden);
         for (Item card : revealedCards) {
-            if (!pairedSlots.contains(card.slot()) && !rememberedKeys.contains(keyOf(card))) pendingSingles++;
+            if (!pairedSlots.contains(card.slot())) knownUncollected.add(card);
+        }
+        unmatchedSingles = 0;
+        for (List<Item> group : groupByReward(knownUncollected)) {
+            if (group.size() % 2 == 1) unmatchedSingles++;
         }
 
         Map<FoundType, List<Found>> newData = new EnumMap<>(FoundType.class);
@@ -221,11 +226,19 @@ public final class SuperpairsState {
      * about. With no such pairs left there is nothing new to find by turning more tiles over.
      */
     public Unseen unseen() {
-        int singles = found(FoundType.NORMAL).size() + pendingSingles;
+        int singles = unmatchedSingles;
         int partners = Math.min(singles, unseenTiles);
         int free = unseenTiles - partners;
         int powerups = Math.min(Math.max(0, POWERUPS_PER_BOARD - found(FoundType.POWERUP).size()), free);
         return new Unseen(unseenTiles, partners, powerups, (free - powerups) / 2);
+    }
+
+    /** One line describing what is known, for the experiment log. */
+    public String debug() {
+        Map<FoundType, Integer> counts = new EnumMap<>(FoundType.class);
+        for (Map.Entry<FoundType, List<Found>> entry : data.entrySet()) counts.put(entry.getKey(), entry.getValue().size());
+        return "found=" + counts + " unseen=" + unseen() + " unmatchedSingles=" + unmatchedSingles
+                + " remembered=" + uncovered.size() + " frozen=" + frozen + " lastClicked=" + lastClickedSlot;
     }
 
     /**

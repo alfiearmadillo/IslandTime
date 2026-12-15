@@ -87,6 +87,8 @@ public final class ExperimentsSolver {
     }
 
     private static void doObserve(Minecraft client) {
+        // The swap in replacementFor is for drawing only; make sure a game state is never read through it
+        drawingScreen = false;
         IslandTimeConfig config = ConfigManager.getConfig();
         IslandTimeConfig.Experiments settings = config == null ? null : config.experiments;
         Game current = Game.NONE;
@@ -238,6 +240,7 @@ public final class ExperimentsSolver {
      * progress and returns true if it should be dropped because it isn't the next one in the sequence.
      */
     public static boolean onClickSent(int containerId, int slotId) {
+        drawingScreen = false;
         Minecraft client = Minecraft.getInstance();
         if (client.player == null) return false;
         observe(client);
@@ -294,6 +297,25 @@ public final class ExperimentsSolver {
         AbstractContainerMenu menu = client.player.containerMenu;
         return game != Game.NONE && menu == trackedMenu && menu.containerId == containerId
                 && slotId >= 0 && slotId < menu.slots.size() - PLAYER_INVENTORY_SLOTS;
+    }
+
+    // Set while a container screen is being drawn: the one time a slot may report something other than what it holds
+    private static boolean drawingScreen;
+
+    public static void setDrawingScreen(boolean drawing) {
+        drawingScreen = drawing;
+    }
+
+    /**
+     * Called by every {@code Slot.getItem()}. While a Superpairs screen is being drawn, a face-down card that
+     * was seen before reports that card instead. Returns null for any other slot, or any other time.
+     */
+    public static ItemStack replacementFor(Slot slot, ItemStack shown) {
+        if (!drawingScreen || game != Game.SUPERPAIRS || trackedMenu == null) return null;
+        IslandTimeConfig config = ConfigManager.getConfig();
+        if (config == null || !config.experiments.enabled || !config.experiments.showClickedItems) return null;
+        if (slot.index < 0 || slot.index >= trackedMenu.slots.size() || trackedMenu.getSlot(slot.index) != slot) return null;
+        return SuperpairsTracker.visibleStack(slot.index, shown);
     }
 
     // -------------------------------------------------------------------------
