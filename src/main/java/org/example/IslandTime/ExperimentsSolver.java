@@ -91,9 +91,13 @@ public final class ExperimentsSolver {
         IslandTimeConfig.Experiments settings = config == null ? null : config.experiments;
         Game current = Game.NONE;
         SuperpairsState.Tier tier = null;
-        if (settings != null && settings.enabled && client.player != null
-                && client.gui.screen() instanceof AbstractContainerScreen<?> screen) {
-            String title = stripFormatting(screen.getTitle().getString()).trim();
+        String title = null;
+        if (client.player != null && client.gui.screen() instanceof AbstractContainerScreen<?> screen) {
+            title = stripFormatting(screen.getTitle().getString()).trim();
+        }
+        ExperimentLog.update(client, title);
+
+        if (settings != null && settings.enabled && title != null) {
             if (settings.maxSequenceAlert && title.endsWith("Stakes")) {
                 ExperimentAlerts.readStakes(client.player.containerMenu);
             }
@@ -126,6 +130,8 @@ public final class ExperimentsSolver {
 
         AddonPhase phase = phaseOf(menu.getSlot(STATUS_SLOT).getItem());
         int round = roundOf(menu.getSlot(ROUND_SLOT).getItem());
+        boolean logging = ExperimentLog.isRecording();
+        String board = logging ? boardDescription(menu) : "";
 
         if (game == Game.CHRONOMATRON) {
             Set<String> lit = new LinkedHashSet<>();
@@ -135,6 +141,7 @@ public final class ExperimentsSolver {
                 if (isLitPad(stack)) lit.add(padColour(stack));
             }
             chronomatron.observe(phase, round, lit);
+            if (logging) ExperimentLog.solver("CHRONOMATRON " + board + " lit=" + lit + " | " + chronomatron.debug());
             if (settings.maxSequenceAlert) ExperimentAlerts.onAddonRound(false, chronomatron.round());
         } else {
             Map<Integer, Integer> numbered = new TreeMap<>();
@@ -144,10 +151,18 @@ public final class ExperimentsSolver {
                 if (NUMBER.matcher(name).matches()) numbered.put(i, Integer.parseInt(name));
             }
             ultrasequencer.observe(phase, round, numbered);
+            if (logging) ExperimentLog.solver("ULTRASEQUENCER " + board + " numbered=" + numbered + " | " + ultrasequencer.debug());
             if (settings.maxSequenceAlert) {
                 ExperimentAlerts.onAddonRound(true, Math.max(ultrasequencer.round(), ultrasequencer.numbersRead()));
             }
         }
+    }
+
+    /** The raw status and round items as the solver reads them, since a misread there breaks everything else. */
+    private static String boardDescription(AbstractContainerMenu menu) {
+        ItemStack status = menu.getSlot(STATUS_SLOT).getItem();
+        return "status=\"" + plainName(status) + "\"(" + itemPath(status) + ")"
+                + " roundItem=\"" + plainName(menu.getSlot(ROUND_SLOT).getItem()) + "\"";
     }
 
     private static void clear() {
@@ -240,14 +255,24 @@ public final class ExperimentsSolver {
 
         if (game == Game.SUPERPAIRS) {
             SuperpairsTracker.onSlotClicked(slotId);
+            if (ExperimentLog.isRecording()) {
+                ExperimentLog.event("click slot=" + slotId + " item=" + GuiDebugLog.describe(menu.getSlot(slotId).getItem()));
+            }
             return false;
         }
 
+        ItemStack clicked = menu.getSlot(slotId).getItem();
         boolean allowed = game == Game.CHRONOMATRON
-                ? chronomatron.onPadClicked(padColour(menu.getSlot(slotId).getItem()))
+                ? chronomatron.onPadClicked(padColour(clicked))
                 : ultrasequencer.onSlotClicked(slotId);
         IslandTimeConfig config = ConfigManager.getConfig();
-        return !allowed && config != null && config.experiments.preventMisclicks;
+        boolean dropped = !allowed && config != null && config.experiments.preventMisclicks;
+        if (ExperimentLog.isRecording()) {
+            ExperimentLog.event("click slot=" + slotId + " item=" + GuiDebugLog.describe(clicked)
+                    + " colour=" + padColour(clicked) + " matchesSequence=" + allowed + " dropped=" + dropped
+                    + " | " + (game == Game.CHRONOMATRON ? chronomatron.debug() : ultrasequencer.debug()));
+        }
+        return dropped;
     }
 
     // Set while the click mixin re-sends a click as a middle click, so that the re-sent one isn't counted twice

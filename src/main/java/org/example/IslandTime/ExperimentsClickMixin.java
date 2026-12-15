@@ -3,6 +3,7 @@ package org.example.islandtime.mixin;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
+import org.example.islandtime.ExperimentLog;
 import org.example.islandtime.ExperimentsSolver;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,6 +30,7 @@ public class ExperimentsClickMixin {
         }
 
         if (input == ContainerInput.PICKUP && ExperimentsSolver.wantsMiddleClick(containerId, slotId)) {
+            ExperimentLog.event("click slot=" + slotId + " re-sent as a middle click");
             ci.cancel();
             ExperimentsSolver.setResendingClick(true);
             try {

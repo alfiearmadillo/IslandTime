@@ -157,6 +157,21 @@ public final class ChronomatronState {
         return phase;
     }
 
+    /** One line describing everything this state holds, for the experiment log. "?" is a note not seen. */
+    public String debug() {
+        return "phase=" + phase + " round=" + round + " reading=" + show(reading) + " sequence=" + show(sequence)
+                + " progress=" + progress + " clicked=" + clickedThisRound;
+    }
+
+    private static String show(List<String> notes) {
+        StringBuilder text = new StringBuilder("[");
+        for (int i = 0; i < notes.size(); i++) {
+            if (i > 0) text.append(',');
+            text.append(notes.get(i) == null ? "?" : notes.get(i));
+        }
+        return text.append(']').toString();
+    }
+
     public int round() {
         return round;
     }

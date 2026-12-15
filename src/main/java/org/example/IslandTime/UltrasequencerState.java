@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Follows one Ultrasequencer round. The numbers on the board are only shown while the sequence is
@@ -118,6 +119,12 @@ public final class UltrasequencerState {
 
     public AddonPhase phase() {
         return phase;
+    }
+
+    /** One line describing everything this state holds, for the experiment log. -1 is a step not seen. */
+    public String debug() {
+        return "phase=" + phase + " round=" + round + " reading=" + reading + " order=" + Arrays.toString(order)
+                + " done=" + new TreeSet<>(done) + " seenHidden=" + new TreeSet<>(seenHidden);
     }
 
     public int round() {
