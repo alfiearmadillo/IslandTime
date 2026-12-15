@@ -133,10 +133,17 @@ public final class UltrasequencerState {
      * is the one the game states, or else how long the sequence is.
      */
     public int completedRounds() {
-        int current = round > 0 ? round : (order.length > 0 ? order.length : reading.size());
+        boolean finished = order.length > 0 && nextStep() < 0;
+        if (phase == AddonPhase.READ) {
+            // `order` still holds the previous round here, so the round being shown is counted from what is on
+            // the board. Before the numbers appear, the previous round is what counts.
+            if (round > 0) return round - 1;
+            if (!reading.isEmpty()) return reading.lastKey() - 1;
+            return finished ? order.length : Math.max(0, order.length - 1);
+        }
+        int current = round > 0 ? round : order.length;
         if (current <= 0) return 0;
-        boolean finished = phase == AddonPhase.REPLICATE && order.length > 0 && nextStep() < 0;
-        return finished ? current : current - 1;
+        return phase == AddonPhase.REPLICATE && finished ? current : current - 1;
     }
 
     public int progress() {

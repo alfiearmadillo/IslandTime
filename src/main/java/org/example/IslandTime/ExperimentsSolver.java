@@ -250,6 +250,34 @@ public final class ExperimentsSolver {
         return !allowed && config != null && config.experiments.preventMisclicks;
     }
 
+    // Set while the click mixin re-sends a click as a middle click, so that the re-sent one isn't counted twice
+    private static boolean resendingClick;
+
+    public static boolean isResendingClick() {
+        return resendingClick;
+    }
+
+    public static void setResendingClick(boolean resending) {
+        resendingClick = resending;
+    }
+
+    /**
+     * Whether a click on this slot should be sent as a middle click instead. A middle click has no effect on
+     * the client's own copy of the screen, so no item is lifted onto the cursor and there is no predicted
+     * state for the server to correct, which is what makes the games feel smoother.
+     */
+    public static boolean wantsMiddleClick(int containerId, int slotId) {
+        Minecraft client = Minecraft.getInstance();
+        IslandTimeConfig config = ConfigManager.getConfig();
+        if (client.player == null || config == null || !config.experiments.enabled
+                || !config.experiments.useMiddleClick) {
+            return false;
+        }
+        AbstractContainerMenu menu = client.player.containerMenu;
+        return game != Game.NONE && menu == trackedMenu && menu.containerId == containerId
+                && slotId >= 0 && slotId < menu.slots.size() - PLAYER_INVENTORY_SLOTS;
+    }
+
     // -------------------------------------------------------------------------
     // Drawing
     // -------------------------------------------------------------------------

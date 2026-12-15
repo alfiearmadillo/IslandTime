@@ -1329,6 +1329,11 @@ public class IslandTimeConfig extends Config {
         public boolean ultrasequencer = true;
 
         @Expose
+        @ConfigOption(name = "Use Middle Click", desc = "Send your clicks in the Chronomatron, Ultrasequencer and Superpairs screens as middle clicks. A middle click has no effect on your own copy of the screen, so nothing is lifted onto the cursor and there is no state for the server to correct, which makes the games feel smoother. It is the same thing SkyHanni does for the add-ons")
+        @ConfigEditorBoolean
+        public boolean useMiddleClick = true;
+
+        @Expose
         @ConfigOption(name = "Prevent Misclicks", desc = "Drop clicks that are not the next one in the sequence, since a wrong click ends the game")
         @ConfigEditorBoolean
         public boolean preventMisclicks = true;
