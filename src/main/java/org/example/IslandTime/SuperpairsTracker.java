@@ -116,9 +116,12 @@ final class SuperpairsTracker {
         return FACE_DOWN.matcher(name).matches();
     }
 
-    /** The Enchanting XP, in thousands, of an XP card (a dye named like "134k Enchanting Exp"), or NO_XP. */
+    /**
+     * The Enchanting XP, in thousands, of an XP card, or NO_XP. The card is named like "134k Enchanting Exp", and
+     * its item is whichever stands in for a dye colour (dyes, lapis lazuli, bone meal, cocoa beans...), so the
+     * name is what says it is one.
+     */
     private static double xpOf(ItemStack stack) {
-        if (!ExperimentsSolver.itemPath(stack).endsWith("_dye")) return SuperpairsState.NO_XP;
         Matcher matcher = XP_NAME.matcher(ExperimentsSolver.plainName(stack));
         return matcher.matches() ? Double.parseDouble(matcher.group(1)) : SuperpairsState.NO_XP;
     }
