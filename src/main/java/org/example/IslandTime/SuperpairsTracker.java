@@ -274,6 +274,20 @@ final class SuperpairsTracker {
     }
 
     /**
+     * What a hovered slot's tooltip is, for the four Hide Tooltips switches. Only the tiles of the board are ever
+     * hidden: the clicks cauldron, the rest of the menu and your inventory are NOT_ON_BOARD, and always show theirs.
+     */
+    enum TooltipKind { XP, POWERUP, UNREVEALED, OTHER, NOT_ON_BOARD }
+
+    static TooltipKind tooltipKindOf(int slot, ItemStack stack) {
+        if (tier == null || !tier.slots().contains(slot) || stack.isEmpty()) return TooltipKind.NOT_ON_BOARD;
+        if (isFaceDown(ExperimentsSolver.plainName(stack))) return TooltipKind.UNREVEALED;
+        if (xpOf(stack) > SuperpairsState.NO_XP) return TooltipKind.XP;
+        if (isPowerup(stack)) return TooltipKind.POWERUP;
+        return TooltipKind.OTHER;
+    }
+
+    /**
      * What a face-down slot should look like and be, for the screen being drawn: the card it held when it
      * was last turned over, or null if it isn't a card seen before. Used for the item and its tooltip alike,
      * so the game's own glass pane never shows through.

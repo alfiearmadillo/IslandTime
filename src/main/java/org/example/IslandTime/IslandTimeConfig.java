@@ -1459,9 +1459,27 @@ public class IslandTimeConfig extends Config {
 
         @ConfigAccordionId(id = 4)
         @Expose
-        @ConfigOption(name = "Hide Tooltips In Superpairs", desc = "Don't show item tooltips while the Superpairs screen is open")
+        @ConfigOption(name = "Hide XP Tooltips", desc = "Don't show the tooltip of an XP card (an \"Enchanting Exp\" card) in Superpairs. Its XP is already written on the card by XP Numbers")
         @ConfigEditorBoolean
-        public boolean hideTooltipsSuperpairs = false;
+        public boolean hideTooltipsSuperpairsXp = false;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Hide Power-up Tooltips", desc = "Don't show the tooltip of a power-up (Instant Find, +Clicks, +1 Click and XP) in Superpairs")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsSuperpairsPowerups = false;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Hide Unrevealed Tooltips", desc = "Don't show the tooltip of a face-down tile you haven't seen yet in Superpairs. A tile you have turned over before shows as the card it is, and follows that card's setting")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsSuperpairsUnrevealed = false;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Hide Other Tooltips", desc = "Don't show the tooltip of any other tile on the Superpairs board, such as other rewards (bottles, books, pets...). The clicks cauldron and your inventory always show theirs")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsSuperpairsOther = false;
 
         @ConfigAccordionId(id = 4)
         @Expose
