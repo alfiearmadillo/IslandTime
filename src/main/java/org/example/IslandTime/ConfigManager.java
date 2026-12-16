@@ -68,6 +68,7 @@ public class ConfigManager {
             if (root.isJsonObject()) {
                 ProfitConfigMigration.apply(root.getAsJsonObject());
                 KeyCodeMigration.apply(root.getAsJsonObject());
+                ExperimentsConfigMigration.apply(root.getAsJsonObject());
             }
             IslandTimeConfig loaded = gson.fromJson(root, IslandTimeConfig.class);
             if (loaded == null) return new IslandTimeConfig();

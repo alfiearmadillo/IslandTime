@@ -142,7 +142,7 @@ public class HandledScreenMixin {
         islandtime$updateOverlays(context, mouseX, mouseY);
 
         if (FavouriteGuiViewer.isActive() || BackpackHoverHandler.hasBackpackHovered()
-                || ExperimentsSolver.hidesTooltips((AbstractContainerScreen<?>) (Object) this)) {
+                || ExperimentsSolver.hidesTooltips((AbstractContainerScreen<?>) (Object) this, hoveredSlot)) {
             ci.cancel();
         }
     }

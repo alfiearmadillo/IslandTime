@@ -396,16 +396,23 @@ public final class ExperimentsSolver {
     }
 
     /**
-     * Whether the tooltips should be left out over the open screen, as the player chose for each game.
+     * Whether the tooltips should be left out over the open screen, as the player chose for each game. Superpairs
+     * has a switch each for XP cards, power-ups and everything else, decided by the slot being hovered. Called while
+     * the screen is being drawn, so a face-down card seen earlier is classified as the card it is shown as.
      */
-    public static boolean hidesTooltips(AbstractContainerScreen<?> screen) {
+    public static boolean hidesTooltips(AbstractContainerScreen<?> screen, Slot hovered) {
         if (game == Game.NONE || screen.getMenu() != trackedMenu) return false;
         IslandTimeConfig config = ConfigManager.getConfig();
         if (config == null || !config.experiments.enabled) return false;
+        IslandTimeConfig.Experiments settings = config.experiments;
         return switch (game) {
-            case CHRONOMATRON -> config.experiments.hideTooltipsChronomatron;
-            case ULTRASEQUENCER -> config.experiments.hideTooltipsUltrasequencer;
-            case SUPERPAIRS -> config.experiments.hideTooltipsSuperpairs;
+            case CHRONOMATRON -> settings.hideTooltipsChronomatron;
+            case ULTRASEQUENCER -> settings.hideTooltipsUltrasequencer;
+            case SUPERPAIRS -> hovered != null && switch (SuperpairsTracker.tooltipKindOf(hovered.index, hovered.getItem())) {
+                case XP -> settings.hideTooltipsSuperpairsXp;
+                case POWERUP -> settings.hideTooltipsSuperpairsPowerups;
+                case OTHER -> settings.hideTooltipsSuperpairsOther;
+            };
             case NONE -> false;
         };
     }

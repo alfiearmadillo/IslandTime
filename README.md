@@ -433,7 +433,7 @@ Works like SkyHanni's: every card is read from the board after each update, and 
 #### Feel
 
 - **Use Middle Click** sends your clicks in the three screens as middle clicks. A middle click has no effect on your own copy of the screen (nothing is lifted onto the cursor, nothing for the server to correct), so the games feel smoother. Turn it off if a screen ever ignores a click.
-- **Hide Tooltips** can be switched on separately for Chronomatron, Ultrasequencer and Superpairs.
+- **Hide Tooltips** can be switched on separately for Chronomatron and Ultrasequencer. In Superpairs there are three switches, so you can hide only what you don't need: **Hide XP Tooltips** (XP cards, whose XP is already written on them), **Hide Power-up Tooltips**, and **Hide Other Tooltips** (other rewards, face-down tiles, the clicks cauldron and your inventory). A card you have seen before counts as what it is shown as. An old "hide Superpairs tooltips" setting that was on is carried over as all three on.
 
 #### If something goes wrong
 

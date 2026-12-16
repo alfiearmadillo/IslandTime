@@ -273,6 +273,16 @@ final class SuperpairsTracker {
         return slots;
     }
 
+    /** What a hovered slot's tooltip is, for the three Hide Tooltips switches. Anything off the board is OTHER. */
+    enum TooltipKind { XP, POWERUP, OTHER }
+
+    static TooltipKind tooltipKindOf(int slot, ItemStack stack) {
+        if (tier == null || !tier.slots().contains(slot) || stack.isEmpty()) return TooltipKind.OTHER;
+        if (xpOf(stack) > SuperpairsState.NO_XP) return TooltipKind.XP;
+        if (isPowerup(stack)) return TooltipKind.POWERUP;
+        return TooltipKind.OTHER;
+    }
+
     /**
      * What a face-down slot should look like and be, for the screen being drawn: the card it held when it
      * was last turned over, or null if it isn't a card seen before. Used for the item and its tooltip alike,
