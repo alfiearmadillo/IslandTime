@@ -1477,7 +1477,7 @@ public class IslandTimeConfig extends Config {
 
         @ConfigAccordionId(id = 4)
         @Expose
-        @ConfigOption(name = "Hide Other Tooltips", desc = "Don't show any other tooltip on the Superpairs screen: other rewards (bottles, books, pets...), the clicks cauldron and your inventory")
+        @ConfigOption(name = "Hide Other Tooltips", desc = "Don't show the tooltip of any other tile on the Superpairs board, such as other rewards (bottles, books, pets...). The clicks cauldron and your inventory always show theirs")
         @ConfigEditorBoolean
         public boolean hideTooltipsSuperpairsOther = false;
 

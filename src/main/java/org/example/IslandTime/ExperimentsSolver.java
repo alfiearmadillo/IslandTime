@@ -413,6 +413,7 @@ public final class ExperimentsSolver {
                 case POWERUP -> settings.hideTooltipsSuperpairsPowerups;
                 case UNREVEALED -> settings.hideTooltipsSuperpairsUnrevealed;
                 case OTHER -> settings.hideTooltipsSuperpairsOther;
+                case NOT_ON_BOARD -> false;
             };
             case NONE -> false;
         };
