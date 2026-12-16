@@ -411,6 +411,7 @@ public final class ExperimentsSolver {
             case SUPERPAIRS -> hovered != null && switch (SuperpairsTracker.tooltipKindOf(hovered.index, hovered.getItem())) {
                 case XP -> settings.hideTooltipsSuperpairsXp;
                 case POWERUP -> settings.hideTooltipsSuperpairsPowerups;
+                case UNREVEALED -> settings.hideTooltipsSuperpairsUnrevealed;
                 case OTHER -> settings.hideTooltipsSuperpairsOther;
             };
             case NONE -> false;

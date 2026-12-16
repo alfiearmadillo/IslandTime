@@ -1471,7 +1471,13 @@ public class IslandTimeConfig extends Config {
 
         @ConfigAccordionId(id = 4)
         @Expose
-        @ConfigOption(name = "Hide Other Tooltips", desc = "Don't show any other tooltip on the Superpairs screen: other rewards (bottles, books, pets...), face-down tiles, the clicks cauldron and your inventory")
+        @ConfigOption(name = "Hide Unrevealed Tooltips", desc = "Don't show the tooltip of a face-down tile you haven't seen yet in Superpairs. A tile you have turned over before shows as the card it is, and follows that card's setting")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsSuperpairsUnrevealed = false;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Hide Other Tooltips", desc = "Don't show any other tooltip on the Superpairs screen: other rewards (bottles, books, pets...), the clicks cauldron and your inventory")
         @ConfigEditorBoolean
         public boolean hideTooltipsSuperpairsOther = false;
 

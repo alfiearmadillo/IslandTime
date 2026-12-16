@@ -4,19 +4,23 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * "Hide Tooltips In Superpairs" used to be one switch. It is now three (XP cards, power-ups, everything else), so a
- * saved config that had it on is carried over as all three on, which hides exactly what it hid before.
+ * The Superpairs "hide tooltips" setting has been split up twice. It started as one switch
+ * ({@code hideTooltipsSuperpairs}), became XP / power-up / other, and then gained a switch for tiles that are
+ * not revealed yet, which used to count as "other". Each step carries the old choice over so that exactly the
+ * same tooltips stay hidden.
  */
 final class ExperimentsConfigMigration {
     private static final String LEGACY = "hideTooltipsSuperpairs";
-    private static final String[] NEW = {
-            "hideTooltipsSuperpairsXp", "hideTooltipsSuperpairsPowerups", "hideTooltipsSuperpairsOther"};
+    private static final String XP = "hideTooltipsSuperpairsXp";
+    private static final String POWERUPS = "hideTooltipsSuperpairsPowerups";
+    private static final String UNREVEALED = "hideTooltipsSuperpairsUnrevealed";
+    private static final String OTHER = "hideTooltipsSuperpairsOther";
 
     private ExperimentsConfigMigration() {
     }
 
     /**
-     * Turns the old switch into the new ones, unless the config already has any of them.
+     * Carries the old switches over to the current ones, leaving alone anything the config already has.
      *
      * @return whether anything was changed
      */
@@ -24,18 +28,26 @@ final class ExperimentsConfigMigration {
         if (root == null) return false;
         JsonElement experiments = root.get("experiments");
         if (experiments == null || !experiments.isJsonObject()) return false;
-
         JsonObject settings = experiments.getAsJsonObject();
+
+        boolean changed = false;
         JsonElement legacy = settings.get(LEGACY);
-        if (legacy == null || !legacy.isJsonPrimitive() || !legacy.getAsJsonPrimitive().isBoolean()) return false;
-        for (String name : NEW) {
-            if (settings.has(name)) return false;
+        if (legacy != null) {
+            if (!settings.has(XP) && !settings.has(POWERUPS) && !settings.has(OTHER) && !settings.has(UNREVEALED)
+                    && legacy.isJsonPrimitive() && legacy.getAsJsonPrimitive().isBoolean() && legacy.getAsBoolean()) {
+                for (String name : new String[]{XP, POWERUPS, UNREVEALED, OTHER}) settings.addProperty(name, true);
+            }
+            settings.remove(LEGACY);
+            changed = true;
         }
 
-        if (legacy.getAsBoolean()) {
-            for (String name : NEW) settings.addProperty(name, true);
+        // Tiles that are not revealed yet used to be hidden by "other"
+        JsonElement other = settings.get(OTHER);
+        if (other != null && !settings.has(UNREVEALED) && other.isJsonPrimitive()
+                && other.getAsJsonPrimitive().isBoolean() && other.getAsBoolean()) {
+            settings.addProperty(UNREVEALED, true);
+            changed = true;
         }
-        settings.remove(LEGACY);
-        return true;
+        return changed;
     }
 }

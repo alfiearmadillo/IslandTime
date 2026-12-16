@@ -273,11 +273,12 @@ final class SuperpairsTracker {
         return slots;
     }
 
-    /** What a hovered slot's tooltip is, for the three Hide Tooltips switches. Anything off the board is OTHER. */
-    enum TooltipKind { XP, POWERUP, OTHER }
+    /** What a hovered slot's tooltip is, for the four Hide Tooltips switches. Anything off the board is OTHER. */
+    enum TooltipKind { XP, POWERUP, UNREVEALED, OTHER }
 
     static TooltipKind tooltipKindOf(int slot, ItemStack stack) {
         if (tier == null || !tier.slots().contains(slot) || stack.isEmpty()) return TooltipKind.OTHER;
+        if (isFaceDown(ExperimentsSolver.plainName(stack))) return TooltipKind.UNREVEALED;
         if (xpOf(stack) > SuperpairsState.NO_XP) return TooltipKind.XP;
         if (isPowerup(stack)) return TooltipKind.POWERUP;
         return TooltipKind.OTHER;
