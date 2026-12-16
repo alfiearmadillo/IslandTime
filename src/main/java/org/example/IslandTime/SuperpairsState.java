@@ -85,9 +85,10 @@ public final class SuperpairsState {
     private boolean instantFindHint;
     // Rewards with a card known but its twin not: that twin is among the unseen tiles
     private int unmatchedSingles;
-    // True from the second reading in a row with no clicks left. That skips the reveal of every leftover
-    // card when the game ends, while the genuine last click is still processed.
+    // True while the game says no clicks are left. See observe for what that changes.
     private boolean frozen;
+    // The slots that were face up when the clicks were last above 0
+    private final Set<Integer> faceUpBeforeEnd = new HashSet<>();
 
     public void reset() {
         uncovered.clear();
@@ -98,6 +99,7 @@ public final class SuperpairsState {
         selectionActive = false;
         instantFindHint = false;
         unmatchedSingles = 0;
+        faceUpBeforeEnd.clear();
         frozen = false;
     }
 
@@ -143,7 +145,8 @@ public final class SuperpairsState {
     }
 
     public void onSlotClicked(int slot) {
-        lastClickedSlot = slot;
+        // Once the clicks have run out, clicking on only dismisses the finished game
+        if (!frozen) lastClickedSlot = slot;
     }
 
     public List<Found> found(FoundType type) {
@@ -163,10 +166,24 @@ public final class SuperpairsState {
      * @return true if what is known changed
      */
     public boolean observe(int remainingClicks, Map<Integer, Card> cards) {
-        boolean wasFrozen = frozen;
         frozen = remainingClicks == 0;
-        if (frozen && wasFrozen) return false;
-
+        if (frozen) {
+            // The clicks counter reaches 0 a moment before the card of the last click flips, and when the game is
+            // over the board then turns every remaining tile face up. So from here on only the cards that were
+            // already face up, and the one clicked last, are real; anything else is that reveal.
+            Map<Integer, Card> genuine = new TreeMap<>();
+            for (Map.Entry<Integer, Card> entry : cards.entrySet()) {
+                boolean real = entry.getValue().hidden() || faceUpBeforeEnd.contains(entry.getKey())
+                        || entry.getKey() == lastClickedSlot;
+                genuine.put(entry.getKey(), real ? entry.getValue() : new Card(true, false, "", "", NO_XP));
+            }
+            cards = genuine;
+        } else {
+            faceUpBeforeEnd.clear();
+            for (Map.Entry<Integer, Card> entry : cards.entrySet()) {
+                if (!entry.getValue().hidden()) faceUpBeforeEnd.add(entry.getKey());
+            }
+        }
         Map<Integer, Card> revealed = new TreeMap<>();
         List<Integer> hiddenSlots = new ArrayList<>();
         for (Map.Entry<Integer, Card> entry : new TreeMap<>(cards).entrySet()) {
