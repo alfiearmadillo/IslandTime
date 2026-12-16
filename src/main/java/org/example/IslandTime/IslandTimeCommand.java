@@ -167,6 +167,7 @@ public class IslandTimeCommand {
                                     return 1;
                                 })))
                 .then(GuiDebugCommand.build())
+                .then(ExperimentLogCommand.build())
         );
 
         // /it — alias for /islandtime
@@ -483,6 +484,7 @@ public class IslandTimeCommand {
                                     return 1;
                                 })))
                 .then(GuiDebugCommand.build())
+                .then(ExperimentLogCommand.build())
         );
 
     }
@@ -988,6 +990,7 @@ public class IslandTimeCommand {
                 {"/it blueprint gui|export [name]|import", "Open the blueprint list (select, delete, copy a shareable import code per layout, import one from the clipboard at the top). export copies the code of the selected or named layout, import reads one from the clipboard"},
                 {"/it blueprint board <n>|rotate [left|right]|mirror|align|toggle|status", "Pick the board for this plot, turn or mirror the layout (align fits it to what you have already built), switch the overlay on or off, or check why it isn't showing"},
                 {"/it guilog [start|stop|status|note <text>]", "Record a diagnostic log of container GUI activity (clicks, items, server packets, minion fuel tracking) to config/IslandTime/gui-debug/ for bug reports. Chat is not recorded"},
+                {"/it experimentlog [start|stop|status|note <text>]", "Arm a recording of the next Chronomatron, Ultrasequencer or Superpairs game you open: every slot change, server packet and click plus what the Experiments solver made of each, saved to config/IslandTime/gui-debug/ when you leave the experiment screens. For bug reports about the solvers"},
         };
 
         int commandsPerPage = 5;

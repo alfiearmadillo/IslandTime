@@ -73,6 +73,7 @@ public final class GuiDebugLog {
             "PACKET_IN / PACKET_DONE: a container packet from the server just before / after the client applies it, with the client's state",
             "MINION_CLICK: an armor stand was right-clicked (how a minion GUI is attributed to a physical minion)",
             "TRACKER: a decision made by the minion fuel tracker; NOTE: a line added with /it guilog note",
+            "TRACKER SOLVER ...: what the Experiments solver made of the board (status/round items it read, lit pads or numbers it saw, its sequence with ? for a note it missed) and of each click; written by /it experimentlog",
             "ITEMDEF: full data of one item fingerprint, written once before its first use",
             "client state: screen, menu#containerId, stateId, slot " + WATCHED_SLOT + " (the fuel slot) and the carried (cursor) item",
     };

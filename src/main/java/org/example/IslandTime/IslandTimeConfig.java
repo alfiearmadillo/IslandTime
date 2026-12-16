@@ -91,6 +91,10 @@ public class IslandTimeConfig extends Config {
     public CritterSafari critterSafari = new CritterSafari();
 
     @Expose
+    @Category(name = "Experiments", desc = "Solver for the Experimentation Table add-ons (Chronomatron and Ultrasequencer) and a tracker for Superpairs")
+    public Experiments experiments = new Experiments();
+
+    @Expose
     @Category(name = "Greenhouse Blueprint", desc = "Litematica-style ghost preview of a greenhouse layout over your Garden greenhouse plots, copied from a greenhouse you have planted with /it blueprint copy and /it blueprint save")
     public GreenhouseBlueprintSettings greenhouseBlueprint = new GreenhouseBlueprintSettings();
 
@@ -1306,6 +1310,218 @@ public class IslandTimeConfig extends Config {
         @ConfigOption(name = "Max Range", desc = "How far (in blocks) WAILA looks along the line you are aiming. Blocks and entities beyond your normal reach are still inspected as long as they are the first thing along that line. Only blocks in loaded chunks and entities your client knows about can be found")
         @ConfigEditorSlider(minValue = 5, maxValue = 256, minStep = 1)
         public int range = 128;
+    }
+
+    public static class Experiments {
+        // Field names are what the saved config is keyed by, so they stay as they were; only the grouping is new.
+
+        @Expose
+        @ConfigOption(name = "Enabled", desc = "Master switch for everything in this category: the Chronomatron and Ultrasequencer solvers, and the Superpairs tracker. The solvers read the sequence back from the board after every update the server sends, so they do not depend on catching a particular moment")
+        @ConfigEditorBoolean
+        public boolean enabled = true;
+
+        @Expose
+        @ConfigOption(name = "Use Middle Click", desc = "Send your clicks in the Chronomatron, Ultrasequencer and Superpairs screens as middle clicks. A middle click has no effect on your own copy of the screen, so nothing is lifted onto the cursor and there is no state for the server to correct, which makes the games feel smoother. It is the same thing SkyHanni does for the add-ons")
+        @ConfigEditorBoolean
+        public boolean useMiddleClick = true;
+
+        // ── Chronomatron & Ultrasequencer ────────────────────────────────────
+
+        @ConfigEditorAccordion(id = 1)
+        @ConfigOption(name = "Chronomatron & Ultrasequencer", desc = "Turn each solver on or off, and how it helps you click")
+        public boolean addonsAccordion = false;
+
+        @ConfigAccordionId(id = 1)
+        @Expose
+        @ConfigOption(name = "Chronomatron", desc = "Solve Chronomatron. Every pad of the colour to click next is highlighted, and the colour after it in a dimmer shade")
+        @ConfigEditorBoolean
+        public boolean chronomatron = true;
+
+        @ConfigAccordionId(id = 1)
+        @Expose
+        @ConfigOption(name = "Ultrasequencer", desc = "Solve Ultrasequencer. The next slot is highlighted, and the one after it in a dimmer shade")
+        @ConfigEditorBoolean
+        public boolean ultrasequencer = true;
+
+        @ConfigAccordionId(id = 1)
+        @Expose
+        @ConfigOption(name = "Prevent Misclicks", desc = "Drop clicks that are not the next one in the sequence, since a wrong click ends the game")
+        @ConfigEditorBoolean
+        public boolean preventMisclicks = true;
+
+        @ConfigAccordionId(id = 1)
+        @Expose
+        @ConfigOption(name = "Show Status", desc = "Show a line above the add-on screen with the round, your progress and what the solver is doing. If it says the sequence is unknown, the solver missed the pattern for that round")
+        @ConfigEditorBoolean
+        public boolean showStatus = true;
+
+        @ConfigAccordionId(id = 1)
+        @Expose
+        @ConfigOption(name = "Hide Tooltips In Chronomatron", desc = "Don't show item tooltips while the Chronomatron screen is open")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsChronomatron = false;
+
+        @ConfigAccordionId(id = 1)
+        @Expose
+        @ConfigOption(name = "Hide Tooltips In Ultrasequencer", desc = "Don't show item tooltips while the Ultrasequencer screen is open")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsUltrasequencer = false;
+
+        // ── Add-on Highlights ────────────────────────────────────────────────
+
+        @ConfigEditorAccordion(id = 2)
+        @ConfigOption(name = "Add-on Highlights", desc = "Colors and lines that point at the next click in Chronomatron and Ultrasequencer")
+        public boolean addonHighlightsAccordion = false;
+
+        @ConfigAccordionId(id = 2)
+        @Expose
+        @ConfigOption(name = "Next Click Color", desc = "Highlight color for the click you have to make next")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int nextColor = 0;
+
+        @ConfigAccordionId(id = 2)
+        @Expose
+        @ConfigOption(name = "Following Click Color", desc = "Highlight color for the click after the next one")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int secondColor = 1;
+
+        @ConfigAccordionId(id = 2)
+        @Expose
+        @ConfigOption(name = "Path Line", desc = "Draw a line from the slot to click next to the one after it in Chronomatron and Ultrasequencer. Where a color covers several slots, the closest two are joined")
+        @ConfigEditorBoolean
+        public boolean pathLine = true;
+
+        @ConfigAccordionId(id = 2)
+        @Expose
+        @ConfigOption(name = "Cursor Line", desc = "Draw a line from your mouse cursor to the slot to click next in Chronomatron and Ultrasequencer")
+        @ConfigEditorBoolean
+        public boolean cursorLine = true;
+
+        // ── Add-on Completion Tint ───────────────────────────────────────────
+
+        @ConfigEditorAccordion(id = 3)
+        @ConfigOption(name = "Add-on Completion Tint", desc = "Tint the whole screen once you have finished enough rounds, to tell you it is time to stop")
+        public boolean completionAccordion = false;
+
+        @ConfigAccordionId(id = 3)
+        @Expose
+        @ConfigOption(name = "Chronomatron Complete At", desc = "Tint the whole Chronomatron screen once you have finished this many rounds, to tell you it is time to stop. 0 turns it off")
+        @ConfigEditorSlider(minValue = 0, maxValue = 49, minStep = 1)
+        public int chronomatronCompleteRounds = 12;
+
+        @ConfigAccordionId(id = 3)
+        @Expose
+        @ConfigOption(name = "Ultrasequencer Complete At", desc = "Tint the whole Ultrasequencer screen once you have finished this many rounds, to tell you it is time to stop. 0 turns it off")
+        @ConfigEditorSlider(minValue = 0, maxValue = 20, minStep = 1)
+        public int ultrasequencerCompleteRounds = 9;
+
+        @ConfigAccordionId(id = 3)
+        @Expose
+        @ConfigOption(name = "Complete Color", desc = "Color of the tint that shows a Chronomatron or Ultrasequencer game has reached its target")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int completeColor = 5;
+
+        // ── Superpairs ───────────────────────────────────────────────────────
+
+        @ConfigEditorAccordion(id = 4)
+        @ConfigOption(name = "Superpairs", desc = "The tracker, its summary panel, and what is drawn on the cards")
+        public boolean superpairsAccordion = false;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Superpairs Tracker", desc = "Track the cards of Superpairs: which are collected, which are known to match and which have been seen once. Everything else in this section and the next needs this")
+        @ConfigEditorBoolean
+        public boolean superpairs = true;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Superpairs Summary", desc = "Show a panel next to the Superpairs screen listing the collected pairs, matches, power-ups and what is still to be found")
+        @ConfigEditorBoolean
+        public boolean superpairsDisplay = true;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "XP Numbers", desc = "Write the Enchanting XP of each XP card in Superpairs on the card, like \"134k\", so you don't have to hover it")
+        @ConfigEditorBoolean
+        public boolean xpOverlay = true;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Clicks As Stack Size", desc = "In Superpairs, write the clicks you have left on the cauldron as its stack size, so you can read it without hovering over it")
+        @ConfigEditorBoolean
+        public boolean clicksAsStackSize = true;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Show Clicked Items", desc = "Show a card that was turned over earlier as that card, tooltip included, in place of its face-down tile, the way SkyHanni does, so you don't have to remember what it was")
+        @ConfigEditorBoolean
+        public boolean showClickedItems = true;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Hide Tooltips In Superpairs", desc = "Don't show item tooltips while the Superpairs screen is open")
+        @ConfigEditorBoolean
+        public boolean hideTooltipsSuperpairs = false;
+
+        @ConfigAccordionId(id = 4)
+        @Expose
+        @ConfigOption(name = "Ultra-Rare Alert", desc = "Play a sound and send a chat message when an ultra-rare book is turned over in Superpairs")
+        @ConfigEditorBoolean
+        public boolean ultraRareBookAlert = true;
+
+        // ── Superpairs Highlights ────────────────────────────────────────────
+
+        @ConfigEditorAccordion(id = 5)
+        @ConfigOption(name = "Superpairs Highlights", desc = "How the cards are highlighted, and the line to the card you have turned over")
+        public boolean superpairsHighlightsAccordion = false;
+
+        @ConfigAccordionId(id = 5)
+        @Expose
+        @ConfigOption(name = "Highlight Cards", desc = "Highlight the cards of Superpairs by what is known about them: collected, a known match, seen once, or a power-up")
+        @ConfigEditorBoolean
+        public boolean highlightPairs = true;
+
+        @ConfigAccordionId(id = 5)
+        @Expose
+        @ConfigOption(name = "Highlight Best XP Only", desc = "In Superpairs, once no unknown pairs are left, only highlight the known XP pair worth the most, and any single XP card worth more than it (its partner could be a better pair). Other rewards keep their highlight")
+        @ConfigEditorBoolean
+        public boolean highlightBestOnly = true;
+
+        @ConfigAccordionId(id = 5)
+        @Expose
+        @ConfigOption(name = "Collected Color", desc = "Highlight color for cards of a collected pair")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int collectedColor = 0;
+
+        @ConfigAccordionId(id = 5)
+        @Expose
+        @ConfigOption(name = "Matched Color", desc = "Highlight color for two face-down cards that are known to match")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int matchedColor = 1;
+
+        @ConfigAccordionId(id = 5)
+        @Expose
+        @ConfigOption(name = "Seen Color", desc = "Highlight color for a face-down card that has been seen once and has no known partner yet")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int seenColor = 2;
+
+        @ConfigAccordionId(id = 5)
+        @Expose
+        @ConfigOption(name = "Power-up Color", desc = "Highlight color for power-ups")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int powerupColor = 3;
+
+        @ConfigAccordionId(id = 5)
+        @Expose
+        @ConfigOption(name = "Selection Line", desc = "In Superpairs, draw a line from what is waiting for your next click to your mouse: a card you have turned over (so it is clear whether your next click is a first card or the one to match with it), or an Instant Find diamond waiting for the tile to reveal. Other power-ups draw no line, and clicking one leaves a line that is already there. Clicking the diamond while a card is selected drops that card's line: the diamond is the one waiting then")
+        @ConfigEditorBoolean
+        public boolean selectionLine = true;
+
+        @ConfigAccordionId(id = 5)
+        @Expose
+        @ConfigOption(name = "Selection Line Color", desc = "Color of the line from the card you have turned over to your mouse")
+        @ConfigEditorDropdown(values = {"GREEN", "YELLOW", "RED", "BLUE", "MAGENTA", "CYAN", "WHITE", "ORANGE"})
+        public int selectionLineColor = 5;
     }
 
     public static class CritterSafari {

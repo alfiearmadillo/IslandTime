@@ -10,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.inventory.Slot;
 import org.example.islandtime.ConfigManager;
+import org.example.islandtime.ExperimentsSolver;
 import org.example.islandtime.IslandTimeCommand;
 import org.example.islandtime.IslandTimeConfig;
 import org.example.islandtime.BackpackNbtParser;
@@ -113,6 +114,22 @@ public class HandledScreenMixin {
     }
 
     // -------------------------------------------------------------------------
+    // Slots may show a remembered Superpairs card, but only while the screen is being drawn
+    // -------------------------------------------------------------------------
+
+    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void islandtime$drawingStarts(GuiGraphicsExtractor context, int mouseX, int mouseY, float partialTick,
+                                          CallbackInfo ci) {
+        ExperimentsSolver.setDrawingScreen(true);
+    }
+
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void islandtime$drawingEnds(GuiGraphicsExtractor context, int mouseX, int mouseY, float partialTick,
+                                        CallbackInfo ci) {
+        ExperimentsSolver.setDrawingScreen(false);
+    }
+
+    // -------------------------------------------------------------------------
     // Update the overlays, then suppress the vanilla tooltip while one is active
     // -------------------------------------------------------------------------
 
@@ -121,9 +138,11 @@ public class HandledScreenMixin {
                                                      int mouseX, int mouseY,
                                                      CallbackInfo ci) {
         MinionFuelTracker.renderFuelSyncBar(context, (AbstractContainerScreen<?>) (Object) this, leftPos, topPos);
+        ExperimentsSolver.render(context, (AbstractContainerScreen<?>) (Object) this, leftPos, topPos, mouseX, mouseY);
         islandtime$updateOverlays(context, mouseX, mouseY);
 
-        if (FavouriteGuiViewer.isActive() || BackpackHoverHandler.hasBackpackHovered()) {
+        if (FavouriteGuiViewer.isActive() || BackpackHoverHandler.hasBackpackHovered()
+                || ExperimentsSolver.hidesTooltips((AbstractContainerScreen<?>) (Object) this)) {
             ci.cancel();
         }
     }
