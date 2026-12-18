@@ -840,6 +840,36 @@ public class MinionFuelTracker {
         if (outcome != null) {
             applyFuelChange(client, currentItem, outcome);
             lastTraceLine = "";
+        } else {
+            syncCohortWithFuelTimer(currentItem, carried);
+        }
+    }
+
+    private static final long FUEL_TIMER_SYNC_INTERVAL_MS = 1000L;
+    private static long lastFuelTimerSyncMs = 0;
+
+    /**
+     * Checks the fuel timer on the open minion's fuel item against what the cohort believes that minion has
+     * left, and corrects the cohort when they disagree (see {@link FuelCycleTracker#reconcileRemainingMs}).
+     * Skipped while a fuel change is still being worked out, so freshly placed fuel is counted first.
+     */
+    private static void syncCohortWithFuelTimer(ItemStack fuelItem, ItemStack carried) {
+        long now = System.currentTimeMillis();
+        if (now - lastFuelTimerSyncMs < FUEL_TIMER_SYNC_INTERVAL_MS) return;
+        lastFuelTimerSyncMs = now;
+
+        if (!carried.isEmpty() || currentMinionKey.isEmpty()) return;
+        FuelSlotChange.Reading reading = readingOf(fuelItem);
+        if (reading.empty() || !reading.timed() || reading.stack() > 1
+                || !reading.sameAs(lastObservedFuelSlots.get(currentMinionKey))) {
+            return;
+        }
+
+        long shownMs = timeRemainingMs(fuelItem);
+        if (FuelCycleTracker.syncMinionWithInventory(currentMinionKey, shownMs)) {
+            System.out.println("[MinionFuelTracker] Corrected the cohort's fuel time for \"" + currentMinionKey
+                    + "\" from its fuel timer (" + shownMs / 1000 + "s shown)");
+            if (GuiDebugLog.isActive()) trace("cohort fuel time corrected from the fuel timer " + traceKey());
         }
     }
 

@@ -187,6 +187,7 @@ public class FuelDayScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        FuelCycleTracker.realignDayCounts();
         listLeft = width / 2 - 200;
         listWidth = 400;
         listTop = HEADER_HEIGHT + 10;

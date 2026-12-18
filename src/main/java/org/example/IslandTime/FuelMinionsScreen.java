@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
  * Lists the minions in the active fuel cohort with when each one's fuel runs out, so a minion that has drifted
  * from the rest (time added to or taken off it by hand, a missed refuel) can be put right. Minions whose fuel
  * ends more than 8 hours from the average of the others are marked, and can be synced to that average in one
- * click. Only a minion's own expiry changes; fuel-day records are left as they are.
+ * click. The minion's expiry changes, and so does its count on the fuel-days still open; days that already
+ * ended are left as they are.
  */
 public class FuelMinionsScreen extends ListEditorScreen {
 

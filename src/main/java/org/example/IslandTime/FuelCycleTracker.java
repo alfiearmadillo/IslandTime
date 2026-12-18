@@ -1119,15 +1119,123 @@ public class FuelCycleTracker {
 
     /**
      * Sets when one minion's fuel runs out, for correcting a minion that has drifted from the rest (time added
-     * or taken off it by hand). Only that minion's expiry changes; fuel-day records are left as they are.
+     * or taken off it by hand). That minion's expiry changes, and it is added to or taken off the fuel-days
+     * that are still open to match; days that already ended are left as they are.
      *
      * @return false if the minion isn't in the active cohort or {@code expiresAt} isn't in the future
      */
     public static boolean setMinionExpiry(String key, long expiresAt) {
         if (key == null || !minionExpiries.containsKey(key) || expiresAt <= System.currentTimeMillis()) return false;
         minionExpiries.put(key, expiresAt);
+        alignDayCountsWithExpiry(key, expiresAt);
         save();
         return true;
+    }
+
+    /**
+     * Brings the open fuel-days in line with a minion whose expiry was changed: it is counted on every day up
+     * to the one its fuel now reaches, and taken
+     * off any later open day it was counted on. Days that already ended keep their counts.
+     */
+    private static boolean alignDayCountsWithExpiry(String key, long expiresAt) {
+        if (cohortStartMs <= 0) return false;
+
+        // The day the fuel ends in is the one after its last full day, as when it was placed
+        int newUnits = Math.max(activeDaySlotIndex + 1, dayIndexAt(cohortStartMs, expiresAt));
+        int oldUnits = minionFuelUnitsQueued.getOrDefault(key, inferQueuedFuelUnits(key, cohortStartMs));
+        int grade = minionFuelGrades.getOrDefault(key, -1);
+
+        List<Integer> addedDays = new ArrayList<>();
+        boolean changed = false;
+        for (int dayIndex = activeDaySlotIndex; dayIndex < Math.max(newUnits, oldUnits); dayIndex++) {
+            String daySlot = daySlotKey(cohortStartMs, dayIndex);
+            Set<String> counted = minionsCountedByDaySlot.get(daySlot);
+            boolean isCounted = counted != null && counted.contains(key);
+
+            if (dayIndex < newUnits && !isCounted) {
+                DayRecord record = getOrCreateCycleDayRecord(cohortStartMs, dayIndex, false);
+                applySlotTimes(record, cohortStartMs, dayIndex);
+                minionsCountedByDaySlot.computeIfAbsent(daySlot, k -> ConcurrentHashMap.newKeySet()).add(key);
+                record.minionsRefueledAuto += 1;
+                record.addFuelGrade(grade, 1);
+                addedDays.add(dayIndex);
+                changed = true;
+            } else if (dayIndex >= newUnits && isCounted) {
+                counted.remove(key);
+                changed = true;
+                DayRecord record = dayRecords.get(daySlot);
+                if (record != null && !isClosed(record) && record.minionsRefueledAuto > 0) {
+                    record.minionsRefueledAuto--;
+                    removeFuelGrade(record, grade >= 0 ? grade : null);
+                }
+            }
+        }
+        minionFuelUnitsQueued.put(key, newUnits);
+        removeEmptyFutureDayRecords();
+        if (!addedDays.isEmpty()) priceDaysInBackground(cohortStartMs, addedDays);
+        return changed;
+    }
+
+    /**
+     * Brings the open fuel-days' minion counts in line with every tracked minion's current expiry, which
+     * repairs days left behind by expiry changes made before that kept them in step.
+     */
+    public static void realignDayCounts() {
+        if (cohortStartMs <= 0) return;
+
+        boolean changed = false;
+        long now = System.currentTimeMillis();
+        for (Map.Entry<String, Long> entry : minionExpiries.entrySet()) {
+            if (entry.getValue() > now) changed |= alignDayCountsWithExpiry(entry.getKey(), entry.getValue());
+        }
+        if (changed) save();
+    }
+
+    /** How close under a whole day a tracked time may be to the inventory's day count and still agree with it. */
+    private static final long DAY_COUNT_TOLERANCE_MS = 5 * 60 * 1000L;
+
+    /** Differences smaller than this between the tracked and shown time are clock noise, not drift. */
+    private static final long EXACT_TIME_TOLERANCE_MS = 2_000L;
+
+    /**
+     * Works out how much fuel a minion really has from the fuel item in its inventory, given how much the
+     * tracker believed it had. Under a day the item is exact to the second and wins outright. From a day up
+     * it may show only whole days ("5 Days"), which then replace the tracked day count while the tracked
+     * hours, minutes and seconds are kept; an item that states more than whole days is exact too.
+     *
+     * @return the corrected time remaining, or {@code trackedMs} when they already agree
+     */
+    static long reconcileRemainingMs(long trackedMs, long shownMs) {
+        if (shownMs < 0) return trackedMs;
+        if (shownMs < DAY_MS || shownMs % DAY_MS != 0) {
+            return Math.abs(shownMs - trackedMs) <= EXACT_TIME_TOLERANCE_MS ? trackedMs : shownMs;
+        }
+
+        long shownDays = shownMs / DAY_MS;
+        long trackedDays = Math.max(0, trackedMs) / DAY_MS;
+        if (trackedDays == shownDays) return trackedMs;
+        // The item's own timer can run slightly behind ours, so a tracked time just short of the shown day count agrees
+        if (trackedMs < shownMs && shownMs - trackedMs <= DAY_COUNT_TOLERANCE_MS) return trackedMs;
+        return shownDays * DAY_MS + trackedMs % DAY_MS;
+    }
+
+    /**
+     * Corrects a tracked minion's fuel expiry from the fuel timer shown in its open inventory
+     * (see {@link #reconcileRemainingMs}).
+     *
+     * @return true if the expiry changed
+     */
+    public static boolean syncMinionWithInventory(String key, long shownRemainingMs) {
+        return syncMinionWithInventory(key, shownRemainingMs, System.currentTimeMillis());
+    }
+
+    static boolean syncMinionWithInventory(String key, long shownRemainingMs, long now) {
+        Long expiry = key == null ? null : minionExpiries.get(key);
+        if (expiry == null || expiry <= now) return false;
+
+        long trackedMs = expiry - now;
+        long correctedMs = reconcileRemainingMs(trackedMs, shownRemainingMs);
+        return correctedMs != trackedMs && correctedMs > 0 && setMinionExpiry(key, now + correctedMs);
     }
 
     public static boolean hasActiveCohort() {
@@ -1789,16 +1897,22 @@ public class FuelCycleTracker {
         // minion count attributed above. The unit price itself is snapshotted once per
         // cohort (see getCohortFuelUnitCost()) so re-fueling the same cohort later
         // doesn't cost different days at different live prices.
-        final long cohortStartFinal = cohortStartMs;
-        final int firstDayIndexFinal = firstDayIndex;
+        List<Integer> placedDayIndexes = new ArrayList<>();
+        for (int u = 0; u < fuelCount; u++) placedDayIndexes.add(firstDayIndex + u);
+        priceDaysInBackground(cohortStartMs, placedDayIndexes);
+
+        maybeBackupData();
+        save();
+    }
+
+    private static void priceDaysInBackground(long cohortStart, List<Integer> dayIndexes) {
         saveExecutor.submit(() -> {
             try {
                 boolean priced = false;
-                for (int u = 0; u < fuelCount; u++) {
-                    int dayIndex = firstDayIndexFinal + u;
-                    DayRecord r = dayRecords.get(daySlotKey(cohortStartFinal, dayIndex));
+                for (int dayIndex : dayIndexes) {
+                    DayRecord r = dayRecords.get(daySlotKey(cohortStart, dayIndex));
                     if (r == null) continue;
-                    double unitCost = getDayFuelUnitCost(r, cohortStartFinal);
+                    double unitCost = getDayFuelUnitCost(r, cohortStart);
                     if (unitCost > 0) {
                         r.lockedFuelCostPerMinion = unitCost;
                         r.fuelCost = unitCost * r.minionsRefueledAuto;
@@ -1810,9 +1924,6 @@ public class FuelCycleTracker {
                 System.err.println("[FuelCycleTracker] Fuel cost estimate failed: " + e.getMessage());
             }
         });
-
-        maybeBackupData();
-        save();
     }
 
     /**
@@ -2460,6 +2571,7 @@ public class FuelCycleTracker {
                     removeExpiredMinionFuel(now);
 
                     reopenWronglyClosedDays(now);
+                    realignDayCounts();
                     purgeStaleLegacyMinionKeys();
                     queueEndOfDayPriceBackfill();
                 }
