@@ -6,6 +6,7 @@
   "client": [
     "AbstractSignEditScreenMixin",
     "AdaptiveColorMixin",
+    "ConnectionAccessor",
     "ExperimentsClickMixin",
     "ExperimentsPacketMixin",
     "ExperimentsSlotMixin",
@@ -22,6 +23,7 @@
     "SectionUpdateTrackerMixin",
     "SodiumChunkTrackerMixin",
     "SackChatPacketMixin",
+    "SingleQuadParticleMixin",
     "TooltipOverrideMixin"
   ],
   "injectors": {

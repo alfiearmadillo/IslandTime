@@ -1,5 +1,7 @@
 package org.example.islandtime;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 
 import java.util.regex.Matcher;
@@ -42,6 +44,9 @@ public final class ServerRestartAlertTracker {
     private static String pendingType;
     private static long pendingWarpSeconds = -1;
     private static volatile long pendingSince;
+    /** When the first line of the pending alert was seen, and the ping then (-1 if unknown). */
+    private static long pendingSeenAt;
+    private static int pendingPing = -1;
 
     private static String lastType;
     private static long lastTypeAt;
@@ -54,6 +59,7 @@ public final class ServerRestartAlertTracker {
         IslandTimeConfig config = ConfigManager.getConfig();
         if (config == null || !config.chatAlerts.restartEnabled) return;
 
+        // Wall clock time of the sighting, kept as the alert's time however long the pairing then waits
         long now = System.currentTimeMillis();
         // One message can hold both lines
         for (String line : message.getString().split("\\R")) {
@@ -94,15 +100,34 @@ public final class ServerRestartAlertTracker {
     }
 
     private static void startWaiting(long now) {
-        if (pendingSince == 0) pendingSince = now;
+        if (pendingSince == 0) {
+            pendingSince = now;
+            pendingSeenAt = now;
+            pendingPing = currentPing();
+        }
+    }
+
+    /** The ping to the server in milliseconds as the tab list reports it, or -1 if unknown. */
+    private static int currentPing() {
+        try {
+            Minecraft client = Minecraft.getInstance();
+            if (client == null || client.player == null || client.getConnection() == null) return -1;
+            PlayerInfo info = client.getConnection().getPlayerInfo(client.player.getUUID());
+            return info == null ? -1 : info.getLatency();
+        } catch (RuntimeException e) {
+            return -1;
+        }
     }
 
     private static void flush(long now) {
         String type = pendingType;
         long seconds = pendingWarpSeconds;
+        long seenAt = pendingSeenAt;
+        int ping = pendingPing;
         pendingType = null;
         pendingWarpSeconds = -1;
         pendingSince = 0;
+        pendingPing = -1;
 
         if (type == null && seconds < 0) return;
         if (type == null && lastType != null && now - lastTypeAt <= REUSE_TYPE_MS) type = lastType;
@@ -111,7 +136,7 @@ public final class ServerRestartAlertTracker {
             lastTypeAt = now;
         }
 
-        DiscordWebhookManager.sendRestartAlert(type, seconds);
+        DiscordWebhookManager.sendRestartAlert(type, seconds, seenAt, ping);
     }
 
     /**

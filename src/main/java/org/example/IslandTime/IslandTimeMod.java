@@ -35,6 +35,7 @@ public class IslandTimeMod implements ClientModInitializer {
         ChatMessageStore.register();
         NewYearCakeTracker.register();
         EvolutionAlertTracker.register();
+        WifiPause.register();
         TimeWarpTracker.register();
         MinionFuelTracker.registerArmorStandInteractionListener();
 
@@ -44,6 +45,8 @@ public class IslandTimeMod implements ClientModInitializer {
         // Register tick events
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GuiDebugLog.tick(client);  // Before anything reacts to the open menu's contents
+            WifiPause.tick(client);
+            DisconnectDebug.tick(client);
             ExperimentsSolver.tick(client);
             IslandTimeTracker.tick(client);
             MinionFuelTracker.checkFuelSlot();
@@ -74,6 +77,8 @@ public class IslandTimeMod implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
                 IslandChatRelay.startPolling();
                 ResourcePackManager.applyCachedPack();
+                WifiPause.reset();
+                DisconnectDebug.attach(client);
 
                 // Catch up on any fuel-day(s) that finished while disconnected or with
                 // the game closed entirely (kicked, crashed, closed overnight, etc.) —
@@ -83,6 +88,8 @@ public class IslandTimeMod implements ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
                 GuiDebugLog.stop("disconnected");
+                DisconnectDebug.onDisconnect(handler);
+                WifiPause.reset();
                 IslandChatRelay.stopPolling();
                 // Hypixel never announces leaving the Safari, so end the run on disconnect.
                 CritterSafariTracker.reset();

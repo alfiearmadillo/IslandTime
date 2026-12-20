@@ -26,6 +26,7 @@ public class DiscordWebhookManager {
     private static final Path CONFIG_FILE = Paths.get("config/IslandTime/webhooks.txt");
     private static final Path CONFIG_TMP  = Paths.get("config/IslandTime/webhooks.tmp");
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("h:mm a");
+    private static final DateTimeFormatter MILLIS_TIME_FORMATTER = DateTimeFormatter.ofPattern("h:mm:ss.SSS a");
 
     private static volatile String webhookUrl    = null;
     private static volatile String discordUserId = null;
@@ -191,19 +192,30 @@ public class DiscordWebhookManager {
      * Sent when the server announces a restart (see ServerRestartAlertTracker). Either value may be unknown:
      * {@code type} is null or empty and {@code warpOutSeconds} negative when the server did not give it.
      */
-    public static void sendRestartAlert(String type, long warpOutSeconds) {
+    public static void sendRestartAlert(String type, long warpOutSeconds, long seenAtMillis, int pingMillis) {
         String url = webhookUrl;
         if (url == null || url.isEmpty()) return;
 
-        String time = LocalDateTime.now().format(TIME_FORMATTER);
+        // The time is when the chat message was seen, to the millisecond; the ping (a round trip) halved gives
+        // roughly when Hypixel sent it
+        String time = formatMillis(seenAtMillis);
+        String ping = pingMillis < 0 ? "Unknown" : pingMillis + "ms";
+        String estimatedSent = pingMillis < 0 ? "Unknown" : formatMillis(seenAtMillis - pingMillis / 2);
         String restartType = (type == null || type.isEmpty()) ? "Unknown" : type;
         String warpOut = warpOutSeconds < 0 ? "Unknown" : formatWarpOutTime(warpOutSeconds);
         String message = DiscordAnsi.message(discordUserId, DiscordAnsi.RED, warpOutSeconds < 0 ? "Server restart" : "Restart " + (warpOutSeconds < 120 ? warpOutSeconds + "s" : DiscordAnsi.shortDuration(warpOutSeconds * 1000)), "🔄 Server Restart",
                 "The server is about to restart",
                 "Restart type: " + DiscordAnsi.value(restartType),
                 "Time to warp out: " + DiscordAnsi.bold(DiscordAnsi.GOLD, warpOut),
+                "Ping to Hypixel: " + DiscordAnsi.value(ping),
+                "Est. sent by Hypixel: " + DiscordAnsi.value(estimatedSent),
                 DiscordAnsi.timeLine(time));
         sendWebhook(url, message);
+    }
+
+    private static String formatMillis(long epochMillis) {
+        return java.time.Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault())
+                .format(MILLIS_TIME_FORMATTER);
     }
 
     /** Short times as the server gives them ("60 seconds", not "1 minute"); longer ones to the nearest minute. */
