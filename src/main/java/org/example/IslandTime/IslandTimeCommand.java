@@ -168,6 +168,8 @@ public class IslandTimeCommand {
                                 })))
                 .then(GuiDebugCommand.build())
                 .then(ExperimentLogCommand.build())
+                .then(WifiPauseCommand.build())
+                .then(DisconnectDebugCommand.build())
         );
 
         // /it — alias for /islandtime
@@ -485,6 +487,8 @@ public class IslandTimeCommand {
                                 })))
                 .then(GuiDebugCommand.build())
                 .then(ExperimentLogCommand.build())
+                .then(WifiPauseCommand.build())
+                .then(DisconnectDebugCommand.build())
         );
 
     }
@@ -991,6 +995,8 @@ public class IslandTimeCommand {
                 {"/it blueprint board <n>|rotate [left|right]|mirror|align|toggle|status", "Pick the board for this plot, turn or mirror the layout (align fits it to what you have already built), switch the overlay on or off, or check why it isn't showing"},
                 {"/it guilog [start|stop|status|note <text>]", "Record a diagnostic log of container GUI activity (clicks, items, server packets, minion fuel tracking) to config/IslandTime/gui-debug/ for bug reports. Chat is not recorded"},
                 {"/it experimentlog [start|stop|status|note <text>]", "Arm a recording of the next Chronomatron, Ultrasequencer or Superpairs game you open: every slot change, server packet and click plus what the Experiments solver made of each, saved to config/IslandTime/gui-debug/ when you leave the experiment screens. For bug reports about the solvers"},
+                {"/it wifi [on|off|toggle|status]", "Freeze the connection to the server like switching your wifi off (nothing sent or received, nothing lost, it all goes through in order when you switch it back on), or release it. Not the instant kick you get from pulling a cable. Keybind, auto unpause, a chat trigger and freeze-after-command are under Wifi Pause in /it GUI"},
+                {"/it disconnectdebug [start|stop|status|note <text>]", "Record how the connection behaves while you switch your real wifi off and on (traffic per second, gaps and bursts, keep-alives, timeouts, disconnect reason) to config/IslandTime/disconnect-debug/ so /it wifi can be matched to it. Chat is not recorded"},
         };
 
         int commandsPerPage = 5;

@@ -737,6 +737,8 @@ The change is made to your Mojang account straight away, but servers read your s
 |---|---|
 | `/it guilog [start\|stop\|status\|note <text>]` | Record a diagnostic log of container GUI activity to `config/IslandTime/gui-debug/` while it runs ([details](#gui-debug-log)) |
 | `/it experimentlog [start\|stop\|status\|note <text>]` | Arm a recording of the next Chronomatron, Ultrasequencer or Superpairs game you open, including what the Experiments solver made of the board and of each click ([details](#gui-debug-log)) |
+| `/it wifi [on\|off\|toggle\|status]` | Freeze the connection like switching wifi off (nothing is sent or received, nothing is lost; it all goes through in order when you switch it back on). `off` freezes, `on` releases. Keybind, auto unpause, a chat trigger and freeze-after-command are in the **Wifi Pause** category. After about 30 seconds frozen the game times out, as on real wifi |
+| `/it disconnectdebug [start\|stop\|status\|note <text>]` | Record how the connection behaves while you switch your real wifi off and on (traffic per second, gaps and bursts, keep-alives, timeouts, disconnect reason) to `config/IslandTime/disconnect-debug/`. Run `/it wifi` with it on to compare the two. Chat is not recorded |
 | `/it minionid` | With a minion's GUI open, show how that minion is being identified and what each upgrade slot contains, including why an upgrade's uuid was rejected |
 | `/it fueltime debug` | Inject a fake day record and attempt a save |
 | `/it composter debug` | Copy the tab list lines and the last Composter menu contents to the clipboard, for when the composter is not found |

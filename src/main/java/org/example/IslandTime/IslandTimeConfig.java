@@ -111,6 +111,10 @@ public class IslandTimeConfig extends Config {
     public Accounts accounts = new Accounts();
 
     @Expose
+    @Category(name = "Wifi Pause", desc = "Freeze your connection to the server the way a brief wifi drop does, and have it start and end by itself. Also /it wifi")
+    public WifiPauseSettings wifiPause = new WifiPauseSettings();
+
+    @Expose
     @Category(name = "Misc", desc = "Additional commands and miscellaneous settings")
     public Misc misc = new Misc();
 
@@ -573,6 +577,73 @@ public class IslandTimeConfig extends Config {
         public String pollSecret = "changeme";
     }
 
+    public static class WifiPauseSettings {
+        @ConfigOption(name = "Toggle Wifi Pause", desc = "Click to freeze or release the connection, same as /it wifi. While frozen nothing is sent to the server and nothing from it reaches you, exactly as if your wifi had dropped. Nothing is lost: everything held is delivered in order when it is released. Stay frozen for around 30 seconds and the game times out, just as it would on real wifi")
+        @ConfigEditorButton(buttonText = " Toggle ")
+        public Runnable toggleButton = new Runnable() {
+            @Override
+            public void run() {
+                net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+                client.execute(() -> WifiPause.toggle(client));
+            }
+        };
+
+        @Expose
+        @ConfigOption(name = "Toggle Keybind", desc = "Press this key while in the world (no screen open) to freeze or release the connection. Unbound by default; pick a key that isn't used by something else. Press Escape while binding to clear it")
+        @ConfigEditorKeybind(defaultKey = -1)
+        public int keybind = -1;
+
+        @Expose
+        @ConfigOption(name = "Auto Unpause", desc = "Release the connection by itself once it has been frozen for the time below, however it was frozen (command, keybind or chat trigger)")
+        @ConfigEditorBoolean
+        public boolean autoUnpause = false;
+
+        @Expose
+        @ConfigOption(name = "Auto Unpause After (ms)", desc = "How long the connection stays frozen before Auto Unpause releases it, in milliseconds. Keep it well under 30000: the game gives up on a connection that has been silent for about 30 seconds")
+        @ConfigEditorSlider(minValue = 500, maxValue = 30000, minStep = 500)
+        public int autoUnpauseMs = 3000;
+
+        @Expose
+        @ConfigOption(name = "Chat Trigger", desc = "Freeze the connection when a chat message matches the text below. Messages from other players are checked too, so with Contains anyone can set it off by typing the text; use Regex with ^ and $ to match a whole line")
+        @ConfigEditorBoolean
+        public boolean chatTrigger = false;
+
+        @Expose
+        @ConfigOption(name = "Chat Trigger Text", desc = "The text (or, with Regex, the pattern) to look for in the message, without colour codes")
+        @ConfigEditorText
+        public String chatTriggerText = "";
+
+        @Expose
+        @ConfigOption(name = "Chat Trigger Match", desc = "Contains: anywhere in the message. Starts With: at the very start. Regex: a Java regular expression that has to match somewhere in the message")
+        @ConfigEditorDropdown(values = {"Contains", "Starts With", "Regex"})
+        public int chatTriggerMode = 0;
+
+        @Expose
+        @ConfigOption(name = "Chat Trigger Ignore Case", desc = "Match upper and lower case letters alike")
+        @ConfigEditorBoolean
+        public boolean chatTriggerIgnoreCase = true;
+
+        @Expose
+        @ConfigOption(name = "Freeze After Command", desc = "Freeze the connection right after a command you send has gone out. The freeze only starts once the command has been written to the connection, so the server gets it and everything after it is held, as if your wifi dropped just then. It counts as sent when it leaves your game, which is as far as your own wifi could ever know")
+        @ConfigEditorBoolean
+        public boolean afterCommand = false;
+
+        @Expose
+        @ConfigOption(name = "Command", desc = "The command to wait for, without the slash, for example warp garden. Commands you type or that a keybind or another mod sends are all checked")
+        @ConfigEditorText
+        public String afterCommandText = "";
+
+        @Expose
+        @ConfigOption(name = "Command Match", desc = "Contains: anywhere in the command. Starts With: at the very start (so warp garden also matches warp garden 2). Regex: a Java regular expression that has to match somewhere in the command")
+        @ConfigEditorDropdown(values = {"Contains", "Starts With", "Regex"})
+        public int afterCommandMode = 1;
+
+        @Expose
+        @ConfigOption(name = "Command Ignore Case", desc = "Match upper and lower case letters alike")
+        @ConfigEditorBoolean
+        public boolean afterCommandIgnoreCase = true;
+    }
+
     public static class Misc {
         @ConfigOption(name = "Help", desc = "Click to view all available commands. You can also use /islandtime help <page> to view specific help pages (1-8)")
         @ConfigEditorButton(buttonText = " View Help ")
@@ -712,6 +783,42 @@ public class IslandTimeConfig extends Config {
         )
         @ConfigEditorBoolean
         public boolean renderEdgeChunks = false;
+
+        @ConfigAccordionId(id = 3)
+        @Expose
+        @ConfigOption(
+            name = "Fade Near Particles (1st Person)",
+            desc = "In first person, fade out particles that are close to you. They get more see-through the closer they are, and are fully invisible within the Particle Fade Distance"
+        )
+        @ConfigEditorBoolean
+        public boolean particleFadeFirstPerson = false;
+
+        @ConfigAccordionId(id = 3)
+        @Expose
+        @ConfigOption(
+            name = "Fade Near Particles (3rd Person)",
+            desc = "The same as the first person option, but while the camera is in either third person view. See Particle Fade Distance"
+        )
+        @ConfigEditorBoolean
+        public boolean particleFadeThirdPerson = false;
+
+        @ConfigAccordionId(id = 3)
+        @Expose
+        @ConfigOption(
+            name = "Particle Fade Distance",
+            desc = "Particles within this many blocks of you are fully faded out (invisible). Decimals work, e.g. 2.5. They fade back in over the Particle Fade Width beyond it"
+        )
+        @ConfigEditorText
+        public String particleFadeDistanceString = "2";
+
+        @ConfigAccordionId(id = 3)
+        @Expose
+        @ConfigOption(
+            name = "Particle Fade Width",
+            desc = "How many blocks beyond the Particle Fade Distance it takes particles to go from invisible back to fully visible. Decimals work. 0 makes them vanish with no fade"
+        )
+        @ConfigEditorText
+        public String particleFadeWidthString = "1.5";
     }
 
     /**
