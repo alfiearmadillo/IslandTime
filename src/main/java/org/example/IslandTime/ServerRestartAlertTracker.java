@@ -1,7 +1,5 @@
 package org.example.islandtime;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 
 import java.util.regex.Matcher;
@@ -107,16 +105,9 @@ public final class ServerRestartAlertTracker {
         }
     }
 
-    /** The ping to the server in milliseconds as the tab list reports it, or -1 if unknown. */
+    /** The round trip to the server in milliseconds from {@link PingTracker}, or -1 if unknown. */
     private static int currentPing() {
-        try {
-            Minecraft client = Minecraft.getInstance();
-            if (client == null || client.player == null || client.getConnection() == null) return -1;
-            PlayerInfo info = client.getConnection().getPlayerInfo(client.player.getUUID());
-            return info == null ? -1 : info.getLatency();
-        } catch (RuntimeException e) {
-            return -1;
-        }
+        return PingTracker.pingMillis();
     }
 
     private static void flush(long now) {
