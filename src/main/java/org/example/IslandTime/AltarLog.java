@@ -19,12 +19,14 @@ import java.util.regex.Pattern;
 
 /**
  * {@code /it altarlog}: a passive, read-only record of Draconic Altar sacrifices, kept so the roll sequence
- * can be analysed offline (is it seeded? is it a plain {@code java.util.Random}?). Nothing is sent to the
- * server and nothing is predicted or shown in game.
+ * can be analysed offline (is it seeded? is it a plain {@code java.util.Random}?). It only reads chat and
+ * nothing is predicted or shown in game. The one thing it sends is a single ping probe (see
+ * {@link PingTracker}) per sacrifice, so each roll can be matched to the connection's real latency.
  *
  * <p>Only game chat lines that mention the altar or its rewards are written, each with a millisecond
  * timestamp, the item held when the line arrived, and the last non-empty item held before it (the
- * sacrificed item may already be used up by then). Other chat is not recorded.
+ * sacrificed item may already be used up by then). Other chat is not recorded. A {@code PING} line follows
+ * each sacrifice once the server has answered the probe.
  */
 public final class AltarLog {
 
@@ -70,8 +72,8 @@ public final class AltarLog {
         if (!isActive() || text == null || text.startsWith(PREFIX) || !RELEVANT.matcher(text).find()) return;
         Minecraft client = Minecraft.getInstance();
         String now = client.player == null ? "empty" : describe(client.player.getMainHandItem());
-        write("CHAT\tping=" + PingTracker.describe() + "\theld=" + now + "\tlastHeld=" + lastHeld + "\t"
-                + text.replace('\n', ' ').replace('\t', ' '));
+        write("CHAT\theld=" + now + "\tlastHeld=" + lastHeld + "\t" + text.replace('\n', ' ').replace('\t', ' '));
+        if (text.startsWith("SACRIFICE!")) PingTracker.probe(rtt -> write("PING\trtt=" + rtt + "ms"));
     }
 
     static void start(Minecraft client) {
@@ -122,8 +124,7 @@ public final class AltarLog {
             if (writer == null) {
                 send(client, "Not logging. Use /it altarlog start.", ChatFormatting.GRAY);
             } else {
-                send(client, "Logging to " + file + " (" + lines + " lines), measured ping " + PingTracker.describe()
-                        + " (? means the server is not answering ping probes)", ChatFormatting.GREEN);
+                send(client, "Logging to " + file + " (" + lines + " lines)", ChatFormatting.GREEN);
             }
         }
     }

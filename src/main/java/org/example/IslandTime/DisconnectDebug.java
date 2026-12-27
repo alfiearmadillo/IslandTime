@@ -196,7 +196,9 @@ public final class DisconnectDebug {
     }
 
     private static String ping(Minecraft client) {
-        return PingTracker.describe();
+        // The diagnostic's own once-a-second summary is the one place a probe is sent on a schedule
+        PingTracker.probe(null);
+        return PingTracker.describeLatest();
     }
 
     private static void writeLocked(String tag, String message) {

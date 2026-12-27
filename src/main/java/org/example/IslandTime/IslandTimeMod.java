@@ -48,7 +48,6 @@ public class IslandTimeMod implements ClientModInitializer {
             GuiDebugLog.tick(client);  // Before anything reacts to the open menu's contents
             WifiPause.tick(client);
             AltarLog.tick(client);
-            PingTracker.tick(client);
             DisconnectDebug.tick(client);
             ExperimentsSolver.tick(client);
             IslandTimeTracker.tick(client);
