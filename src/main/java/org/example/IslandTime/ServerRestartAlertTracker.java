@@ -35,6 +35,8 @@ public final class ServerRestartAlertTracker {
 
     /** How long to wait for the other line before sending the alert with what there is. */
     private static final long WAIT_FOR_PAIR_MS = 2_000;
+    /** How long a complete alert waits for the ping probe's answer before it goes out with the ping unknown. */
+    private static final long WAIT_FOR_PING_MS = 1_000;
     /** A countdown that comes without its own notice takes the type of one from this recent. */
     private static final long REUSE_TYPE_MS = 5 * 60_000;
     private static final int MAX_TYPE_LENGTH = 80;
@@ -42,9 +44,12 @@ public final class ServerRestartAlertTracker {
     private static String pendingType;
     private static long pendingWarpSeconds = -1;
     private static volatile long pendingSince;
-    /** When the first line of the pending alert was seen, and the ping then (-1 if unknown). */
+    /** When the first line of the pending alert was seen, and the ping measured then (-1 if unknown). */
     private static long pendingSeenAt;
     private static int pendingPing = -1;
+    /** Whether the ping probe sent for the pending alert is still unanswered, and which alert it belongs to. */
+    private static boolean pingOutstanding;
+    private static int pendingId;
 
     private static String lastType;
     private static long lastTypeAt;
@@ -72,7 +77,9 @@ public final class ServerRestartAlertTracker {
     }
 
     static synchronized void tick(long now) {
-        if (pendingSince != 0 && now - pendingSince >= WAIT_FOR_PAIR_MS) flush(now);
+        if (pendingSince == 0) return;
+        long waited = now - pendingSince;
+        if (waited >= WAIT_FOR_PAIR_MS || (isComplete() && waited >= WAIT_FOR_PING_MS)) flush(now);
     }
 
     static synchronized void onLine(String line, long now) {
@@ -84,7 +91,7 @@ public final class ServerRestartAlertTracker {
             if (pendingType != null) flush(now);
             pendingType = type;
             startWaiting(now);
-            if (pendingWarpSeconds >= 0) flush(now);
+            if (pendingWarpSeconds >= 0) flushWhenReady(now);
             return;
         }
 
@@ -93,21 +100,34 @@ public final class ServerRestartAlertTracker {
             if (pendingWarpSeconds >= 0) flush(now);
             pendingWarpSeconds = seconds;
             startWaiting(now);
-            if (pendingType != null) flush(now);
+            if (pendingType != null) flushWhenReady(now);
         }
+    }
+
+    private static boolean isComplete() {
+        return pendingType != null && pendingWarpSeconds >= 0;
+    }
+
+    /** Sends a complete alert once its ping probe has been answered; {@link #tick(long)} stops it waiting for long. */
+    private static void flushWhenReady(long now) {
+        if (!pingOutstanding || now - pendingSince >= WAIT_FOR_PING_MS) flush(now);
     }
 
     private static void startWaiting(long now) {
-        if (pendingSince == 0) {
-            pendingSince = now;
-            pendingSeenAt = now;
-            pendingPing = currentPing();
-        }
+        if (pendingSince != 0) return;
+        pendingSince = now;
+        pendingSeenAt = now;
+        pendingPing = -1;
+        int id = ++pendingId;
+        pingOutstanding = PingTracker.probe(rtt -> onPing(id, rtt));
     }
 
-    /** The round trip to the server in milliseconds from {@link PingTracker}, or -1 if unknown. */
-    private static int currentPing() {
-        return PingTracker.pingMillis();
+    /** The answer to the ping probe, from the network thread; it sends the alert if that was all it waited for. */
+    private static synchronized void onPing(int id, int rtt) {
+        if (id != pendingId || pendingSince == 0 || !pingOutstanding) return;
+        pendingPing = rtt;
+        pingOutstanding = false;
+        if (isComplete()) flush(System.currentTimeMillis());
     }
 
     private static void flush(long now) {
@@ -119,6 +139,7 @@ public final class ServerRestartAlertTracker {
         pendingWarpSeconds = -1;
         pendingSince = 0;
         pendingPing = -1;
+        pingOutstanding = false;
 
         if (type == null && seconds < 0) return;
         if (type == null && lastType != null && now - lastTypeAt <= REUSE_TYPE_MS) type = lastType;

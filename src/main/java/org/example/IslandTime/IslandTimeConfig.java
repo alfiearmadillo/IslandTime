@@ -115,6 +115,10 @@ public class IslandTimeConfig extends Config {
     public WifiPauseSettings wifiPause = new WifiPauseSettings();
 
     @Expose
+    @Category(name = "Connection Warning", desc = "Show a \"No packets received\" timer on screen when nothing has arrived from the server for a while, like the Source engine's connection notice. Also /it lag to move it")
+    public ConnectionWarning connectionWarning = new ConnectionWarning();
+
+    @Expose
     @Category(name = "Misc", desc = "Additional commands and miscellaneous settings")
     public Misc misc = new Misc();
 
@@ -575,6 +579,43 @@ public class IslandTimeConfig extends Config {
         @ConfigOption(name = "Poll Secret", desc = "Shared secret key for the poll endpoint")
         @ConfigEditorText
         public String pollSecret = "changeme";
+    }
+
+    public static class ConnectionWarning {
+        @ConfigOption(name = "Move Widget", desc = "Click to open a screen where you can drag the warning anywhere on your screen and scroll to resize it. You can also use /it lag")
+        @ConfigEditorButton(buttonText = " Move Widget ")
+        public Runnable moveWidgetButton = new Runnable() {
+            @Override
+            public void run() {
+                net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+                client.execute(() -> client.gui.setScreen(new ConnectionWarningHudScreen()));
+            }
+        };
+
+        @Expose
+        @ConfigOption(name = "Enabled", desc = "Show \"No packets received for X.Xs\" while nothing at all has arrived from the server for the time below. It disappears as soon as data arrives again. A connection frozen with /it wifi counts as silent too. Not shown in singleplayer")
+        @ConfigEditorBoolean
+        public boolean enabled = true;
+
+        @Expose
+        @ConfigOption(name = "Show After (ms)", desc = "How long the connection has to be silent before the warning appears, in milliseconds. Hypixel normally sends something many times a second, so a gap of a second or two already means a lag spike")
+        @ConfigEditorSlider(minValue = 500, maxValue = 30000, minStep = 100)
+        public int minMs = 2000;
+
+        @Expose
+        @ConfigOption(name = "Widget X", desc = "Horizontal widget position as a percentage of the screen (0 = left, 100 = right)")
+        @ConfigEditorSlider(minValue = 0, maxValue = 100, minStep = 1)
+        public int hudX = 50;
+
+        @Expose
+        @ConfigOption(name = "Widget Y", desc = "Vertical widget position as a percentage of the screen (0 = top, 100 = bottom)")
+        @ConfigEditorSlider(minValue = 0, maxValue = 100, minStep = 1)
+        public int hudY = 10;
+
+        @Expose
+        @ConfigOption(name = "Widget Scale", desc = "Size of the widget as a percentage. You can also scroll the mouse wheel in the Move Widget screen to resize it")
+        @ConfigEditorSlider(minValue = 50, maxValue = 300, minStep = 5)
+        public int hudScale = 100;
     }
 
     public static class WifiPauseSettings {
