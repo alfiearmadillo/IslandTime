@@ -7,7 +7,6 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPromise;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.protocol.Packet;
@@ -197,9 +196,7 @@ public final class DisconnectDebug {
     }
 
     private static String ping(Minecraft client) {
-        if (client.player == null || client.getConnection() == null) return "?";
-        PlayerInfo info = client.getConnection().getPlayerInfo(client.player.getUUID());
-        return info == null ? "?" : info.getLatency() + "ms";
+        return PingTracker.describe();
     }
 
     private static void writeLocked(String tag, String message) {

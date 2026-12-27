@@ -36,6 +36,7 @@ public class IslandTimeMod implements ClientModInitializer {
         NewYearCakeTracker.register();
         EvolutionAlertTracker.register();
         WifiPause.register();
+        AltarLog.register();
         TimeWarpTracker.register();
         MinionFuelTracker.registerArmorStandInteractionListener();
 
@@ -46,6 +47,8 @@ public class IslandTimeMod implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GuiDebugLog.tick(client);  // Before anything reacts to the open menu's contents
             WifiPause.tick(client);
+            AltarLog.tick(client);
+            PingTracker.tick(client);
             DisconnectDebug.tick(client);
             ExperimentsSolver.tick(client);
             IslandTimeTracker.tick(client);

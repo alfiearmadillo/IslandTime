@@ -170,6 +170,7 @@ public class IslandTimeCommand {
                 .then(ExperimentLogCommand.build())
                 .then(WifiPauseCommand.build())
                 .then(DisconnectDebugCommand.build())
+                .then(AltarLogCommand.build())
         );
 
         // /it — alias for /islandtime
@@ -489,6 +490,7 @@ public class IslandTimeCommand {
                 .then(ExperimentLogCommand.build())
                 .then(WifiPauseCommand.build())
                 .then(DisconnectDebugCommand.build())
+                .then(AltarLogCommand.build())
         );
 
     }
@@ -997,6 +999,7 @@ public class IslandTimeCommand {
                 {"/it experimentlog [start|stop|status|note <text>]", "Arm a recording of the next Chronomatron, Ultrasequencer or Superpairs game you open: every slot change, server packet and click plus what the Experiments solver made of each, saved to config/IslandTime/gui-debug/ when you leave the experiment screens. For bug reports about the solvers"},
                 {"/it wifi [on|off|toggle|status]", "Freeze the connection to the server like switching your wifi off (nothing sent or received, nothing lost, it all goes through in order when you switch it back on), or release it. Not the instant kick you get from pulling a cable. Keybind, auto unpause, a chat trigger and freeze-after-command are under Wifi Pause in /it GUI"},
                 {"/it disconnectdebug [start|stop|status|note <text>]", "Record how the connection behaves while you switch your real wifi off and on (traffic per second, gaps and bursts, keep-alives, timeouts, disconnect reason) to config/IslandTime/disconnect-debug/ so /it wifi can be matched to it. Chat is not recorded"},
+                                {"/it altarlog [start|stop|status|note <text>]", "Passively record Draconic Altar sacrifice results (only chat lines mentioning the altar or its rewards, with millisecond timestamps and the held item) to config/IslandTime/altar-log/ so the roll pattern can be analysed. Read-only: nothing is sent to the server or predicted"},
         };
 
         int commandsPerPage = 5;

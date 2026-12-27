@@ -19,6 +19,7 @@
     "LevelExtractorMixin",
     "MinecraftSessionAccessor",
     "MultiPlayerGameModeMixin",
+    "PingPongMixin",
     "ResourcePackMixin",
     "SectionUpdateTrackerMixin",
     "SodiumChunkTrackerMixin",
