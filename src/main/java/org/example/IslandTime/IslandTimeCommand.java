@@ -171,6 +171,8 @@ public class IslandTimeCommand {
                 .then(WifiPauseCommand.build())
                 .then(DisconnectDebugCommand.build())
                 .then(AltarLogCommand.build())
+                .then(NetworkCommands.ping())
+                .then(NetworkCommands.lag())
         );
 
         // /it — alias for /islandtime
@@ -491,6 +493,8 @@ public class IslandTimeCommand {
                 .then(WifiPauseCommand.build())
                 .then(DisconnectDebugCommand.build())
                 .then(AltarLogCommand.build())
+                .then(NetworkCommands.ping())
+                .then(NetworkCommands.lag())
         );
 
     }
@@ -1000,6 +1004,8 @@ public class IslandTimeCommand {
                 {"/it wifi [on|off|toggle|status]", "Freeze the connection to the server like switching your wifi off (nothing sent or received, nothing lost, it all goes through in order when you switch it back on), or release it. Not the instant kick you get from pulling a cable. Keybind, auto unpause, a chat trigger and freeze-after-command are under Wifi Pause in /it GUI"},
                 {"/it disconnectdebug [start|stop|status|note <text>]", "Record how the connection behaves while you switch your real wifi off and on (traffic per second, gaps and bursts, keep-alives, timeouts, disconnect reason) to config/IslandTime/disconnect-debug/ so /it wifi can be matched to it. Chat is not recorded"},
                                 {"/it altarlog [start|stop|status|note <text>]", "Passively record Draconic Altar sacrifice results (only chat lines mentioning the altar or its rewards, with millisecond timestamps and the held item) to config/IslandTime/altar-log/ so the roll pattern can be analysed. Sends one ping probe per sacrifice to record the real latency; nothing is predicted"},
+                {"/it ping", "Measure your real round-trip time to the server with a single ping request (Hypixel's tab-list latency is not a measurement)"},
+                {"/it lag", "Move and resize the \"No packets received\" warning that appears when nothing has arrived from the server for a while. When it shows and how it looks are under Connection Warning in /it GUI"},
         };
 
         int commandsPerPage = 5;
