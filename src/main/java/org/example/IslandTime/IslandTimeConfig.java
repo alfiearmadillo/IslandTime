@@ -1249,25 +1249,59 @@ public class IslandTimeConfig extends Config {
 
     public static class Signs {
         @Expose
-        @ConfigOption(name = "Enable Sign Helpers", desc = "When enabled, adds paste buttons to the sign edit screen. When disabled, signs behave normally.")
+        @ConfigOption(name = "Enable Sign Helpers", desc = "Master switch for the sign edit screen helpers: the paste buttons, typing past the limit and the too-long warnings. When disabled, signs behave normally.")
         @ConfigEditorBoolean
         public boolean enabled = true;
 
+        @ConfigEditorAccordion(id = 1)
+        @ConfigOption(name = "Typing & Pasting", desc = "Typing and pasting more text than the sign shows")
+        public boolean typingAccordion = false;
+
+        @ConfigAccordionId(id = 1)
+        @Expose
+        @ConfigOption(name = "Type Past The Limit", desc = "Lets you keep typing and pasting on a sign line after the game would normally stop you, up to the 384 characters the server accepts. Pair it with the warnings below to see which lines no longer fit")
+        @ConfigEditorBoolean
+        public boolean allowOverflow = true;
+
+        @ConfigEditorAccordion(id = 2)
+        @ConfigOption(name = "Too-Long Warnings", desc = "Per-line warnings for text that is too wide to show on the sign")
+        public boolean warningsAccordion = false;
+
+        @ConfigAccordionId(id = 2)
+        @Expose
+        @ConfigOption(name = "Show Line Warnings", desc = "Show a red warning next to each sign line whose text is wider than the sign, with how many pixels it is over. Bold text is wider than normal text, so a bold line fits fewer characters")
+        @ConfigEditorBoolean
+        public boolean lineWarnings = true;
+
+        @ConfigAccordionId(id = 2)
+        @Expose
+        @ConfigOption(name = "Treat & As Color Codes", desc = "Hypixel turns codes like &a, &l or &r typed on a sign into colors and formatting, so they take up no room. With this on they are ignored when measuring a line (a lone & still counts). Turn it off on servers that don't do this")
+        @ConfigEditorBoolean
+        public boolean ampersandCodes = true;
+
+        @ConfigEditorAccordion(id = 3)
+        @ConfigOption(name = "Pre-set Lines", desc = "Text used by the Paste from Config button")
+        public boolean presetAccordion = false;
+
+        @ConfigAccordionId(id = 3)
         @Expose
         @ConfigOption(name = "Line 1", desc = "Pre-set text for sign line 1")
         @ConfigEditorText
         public String line1 = "";
 
+        @ConfigAccordionId(id = 3)
         @Expose
         @ConfigOption(name = "Line 2", desc = "Pre-set text for sign line 2")
         @ConfigEditorText
         public String line2 = "";
 
+        @ConfigAccordionId(id = 3)
         @Expose
         @ConfigOption(name = "Line 3", desc = "Pre-set text for sign line 3")
         @ConfigEditorText
         public String line3 = "";
 
+        @ConfigAccordionId(id = 3)
         @Expose
         @ConfigOption(name = "Line 4", desc = "Pre-set text for sign line 4")
         @ConfigEditorText
